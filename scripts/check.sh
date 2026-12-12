@@ -3,7 +3,7 @@
 #   1. every version file is valid JSON and named after its own version;
 #   2. every exchange version targets an existing data version;
 #   3. every version has its rendered files in dist/, and nothing else is there;
-#   4. no version file present in a tag was edited or removed afterwards.
+#   4. no source or rendered file present in a release tag was edited or removed.
 # Needs bash, jq and git (with tags fetched). Run from the repository root.
 set -euo pipefail
 shopt -s nullglob
@@ -44,10 +44,10 @@ for file in dist/*/*/*.json; do
 done
 
 for tag in $(git tag --list 'v*'); do
-    for file in $(git ls-tree -r --name-only "$tag" -- standard exchange); do
+    for file in $(git ls-tree -r --name-only "$tag" -- standard exchange dist); do
         if [[ ! -f "$file" ]]; then
             error "$file estaba publicado en $tag y se borró. Una versión publicada no se retira."
-        elif ! git diff --quiet "$tag" -- "$file"; then
+        elif ! git diff --no-ext-diff --quiet "$tag" -- "$file"; then
             error "$file estaba publicado en $tag y cambió. Publicá los cambios como una versión nueva."
         fi
     done
