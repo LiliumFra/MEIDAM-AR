@@ -1,0 +1,55 @@
+{
+  "today_utc": "2026-12-12",
+  "base": {
+    "meidam_version": "0.3.0",
+    "pet": {
+      "species": "D",
+      "photos": [
+        {
+          "url": "https://origen.example/fotos/1.jpg"
+        }
+      ]
+    },
+    "found_pet": {
+      "status": "A",
+      "found_at": "2026-11-28",
+      "location": {
+        "country": "AR",
+        "state": "Jujuy",
+        "city": "Perico"
+      },
+      "origin": {
+        "publisher": "origen.example",
+        "id": "CASO-1",
+        "url": "https://origen.example/casos/CASO-1"
+      }
+    }
+  },
+  "cases": [
+    {"id": "perro-localidad", "set": {}, "remove": [], "schema_valid": true, "profile_errors": []},
+    {"id": "gato-seis-fotos", "set": {"pet.species": "C", "pet.photos": [{"url": "https://origen.example/fotos/1.jpg"}, {"url": "https://origen.example/fotos/2.jpg"}, {"url": "https://origen.example/fotos/3.jpg"}, {"url": "https://origen.example/fotos/4.jpg"}, {"url": "https://origen.example/fotos/5.jpg"}, {"url": "https://origen.example/fotos/6.jpg"}]}, "remove": [], "schema_valid": true, "profile_errors": []},
+    {"id": "sin-fotos", "set": {}, "remove": ["pet.photos"], "schema_valid": true, "profile_errors": ["photo-count"]},
+    {"id": "fotos-nulas", "set": {"pet.photos": null}, "remove": [], "schema_valid": true, "profile_errors": ["photo-count"]},
+    {"id": "cero-fotos", "set": {"pet.photos": []}, "remove": [], "schema_valid": true, "profile_errors": ["photo-count"]},
+    {"id": "siete-fotos", "set": {"pet.photos": [{"url": "https://origen.example/fotos/1.jpg"}, {"url": "https://origen.example/fotos/2.jpg"}, {"url": "https://origen.example/fotos/3.jpg"}, {"url": "https://origen.example/fotos/4.jpg"}, {"url": "https://origen.example/fotos/5.jpg"}, {"url": "https://origen.example/fotos/6.jpg"}, {"url": "https://origen.example/fotos/7.jpg"}]}, "remove": [], "schema_valid": true, "profile_errors": ["photo-count"]},
+    {"id": "diez-fotos", "set": {"pet.photos": [{"url": "https://origen.example/fotos/1.jpg"}, {"url": "https://origen.example/fotos/2.jpg"}, {"url": "https://origen.example/fotos/3.jpg"}, {"url": "https://origen.example/fotos/4.jpg"}, {"url": "https://origen.example/fotos/5.jpg"}, {"url": "https://origen.example/fotos/6.jpg"}, {"url": "https://origen.example/fotos/7.jpg"}, {"url": "https://origen.example/fotos/8.jpg"}, {"url": "https://origen.example/fotos/9.jpg"}, {"url": "https://origen.example/fotos/10.jpg"}]}, "remove": [], "schema_valid": true, "profile_errors": ["photo-count"]},
+    {"id": "once-fotos", "set": {"pet.photos": [{"url": "https://origen.example/fotos/1.jpg"}, {"url": "https://origen.example/fotos/2.jpg"}, {"url": "https://origen.example/fotos/3.jpg"}, {"url": "https://origen.example/fotos/4.jpg"}, {"url": "https://origen.example/fotos/5.jpg"}, {"url": "https://origen.example/fotos/6.jpg"}, {"url": "https://origen.example/fotos/7.jpg"}, {"url": "https://origen.example/fotos/8.jpg"}, {"url": "https://origen.example/fotos/9.jpg"}, {"url": "https://origen.example/fotos/10.jpg"}, {"url": "https://origen.example/fotos/11.jpg"}]}, "remove": [], "schema_valid": false, "profile_errors": null},
+    {"id": "foto-sin-url", "set": {"pet.photos": [{}]}, "remove": [], "schema_valid": false, "profile_errors": null},
+    {"id": "origen-http", "set": {"found_pet.origin.url": "http://origen.example/casos/CASO-1"}, "remove": [], "schema_valid": true, "profile_errors": ["origin-scheme"]},
+    {"id": "origen-otro-dominio", "set": {"found_pet.origin.url": "https://otro.example/casos/CASO-1"}, "remove": [], "schema_valid": true, "profile_errors": ["origin-host"]},
+    {"id": "origen-host-mayusculas", "set": {"found_pet.origin.url": "https://ORIGEN.example/casos/CASO-1"}, "remove": [], "schema_valid": true, "profile_errors": []},
+    {"id": "id-con-barra", "set": {"found_pet.origin.id": "zona/CASO-1"}, "remove": [], "schema_valid": true, "profile_errors": ["id-slash"]},
+    {"id": "hoy", "set": {"found_pet.found_at": "2026-12-12"}, "remove": [], "schema_valid": true, "profile_errors": []},
+    {"id": "hace-60-dias", "set": {"found_pet.found_at": "2026-10-13"}, "remove": [], "schema_valid": true, "profile_errors": []},
+    {"id": "hace-61-dias", "set": {"found_pet.found_at": "2026-10-12"}, "remove": [], "schema_valid": true, "profile_errors": ["found-at-too-old"]},
+    {"id": "fecha-futura", "set": {"found_pet.found_at": "2026-12-13"}, "remove": [], "schema_valid": true, "profile_errors": ["found-at-future"]},
+    {"id": "fecha-no-calendario", "set": {"found_pet.found_at": "2026-11-31"}, "remove": [], "schema_valid": false, "profile_errors": null},
+    {"id": "par-sin-ciudad", "set": {"found_pet.location.lat": -24.382, "found_pet.location.lng": -65.116}, "remove": ["found_pet.location.city"], "schema_valid": true, "profile_errors": []},
+    {"id": "eje-unico-sin-ciudad", "set": {"found_pet.location.lat": -24.382}, "remove": ["found_pet.location.city"], "schema_valid": true, "profile_errors": ["location-incomplete"]},
+    {"id": "sin-ciudad-ni-par", "set": {}, "remove": ["found_pet.location.city"], "schema_valid": true, "profile_errors": ["location-incomplete"]},
+    {"id": "latitud-fuera-de-rango", "set": {"found_pet.location.lat": 90.1}, "remove": [], "schema_valid": false, "profile_errors": null},
+    {"id": "especie-no-admitida", "set": {"pet.species": "B"}, "remove": [], "schema_valid": false, "profile_errors": null},
+    {"id": "sin-caso-encontrado", "set": {}, "remove": ["found_pet"], "schema_valid": true, "profile_errors": ["found-case-required"]},
+    {"id": "sin-mascota", "set": {}, "remove": ["pet"], "schema_valid": true, "profile_errors": ["pet-required"]}
+  ]
+}
