@@ -9,8 +9,8 @@ git init -q
 mkdir -p standard exchange dist/standard/0.3.0 dist/exchange/0.3.0
 printf '{"version":"0.3.0"}\n' > standard/0.3.0.json
 printf '{"version":"0.3.0","data_version":"0.3.0"}\n' > exchange/0.3.0.json
-printf '{}\n' > dist/standard/0.3.0/pet.schema.json
-printf '{}\n' > dist/exchange/0.3.0/openapi.json
+printf '{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json"}\n' > dist/standard/0.3.0/pet.schema.json
+printf '{"openapi":"3.1.0","jsonSchemaDialect":"https://json-schema.org/draft/2020-12/schema","info":{"version":"0.3.0"},"components":{"schemas":{"Document":{"$ref":"https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json"}}}}\n' > dist/exchange/0.3.0/openapi.json
 printf '# Publicado\n' > dist/standard/0.3.0/README.md
 printf '# Publicado\n' > dist/exchange/0.3.0/README.md
 git add .
@@ -21,7 +21,8 @@ check >/dev/null
 failed=0
 for f in dist/standard/0.3.0/README.md dist/exchange/0.3.0/README.md dist/standard/0.3.0/pet.schema.json dist/exchange/0.3.0/openapi.json; do
     case "$f" in
-        *.json) printf '{"title":"Cambio válido"}\n' > "$f";;
+        */openapi.json) printf '{"openapi":"3.1.0","jsonSchemaDialect":"https://json-schema.org/draft/2020-12/schema","info":{"version":"0.3.0","title":"Cambio válido"},"components":{"schemas":{"Document":{"$ref":"https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json"}}}}\n' > "$f";;
+        *.json) printf '{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json","title":"Cambio válido"}\n' > "$f";;
         *) printf '# Cambiado\n' > "$f";;
     esac
     if result=$(check 2>&1); then
@@ -45,7 +46,7 @@ fi
 git restore -- dist/exchange/0.3.0/openapi.json
 mkdir -p dist/standard/0.4.0
 printf '{"version":"0.4.0"}\n' > standard/0.4.0.json
-printf '{}\n' > dist/standard/0.4.0/pet.schema.json
+printf '{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://misionmascota.org/desarrolladores/estandar/0.4.0/pet.schema.json"}\n' > dist/standard/0.4.0/pet.schema.json
 printf '# Nuevo, sin publicar\n' > dist/standard/0.4.0/README.md
 check >/dev/null
 printf '# Generado de nuevo\n' > dist/standard/0.4.0/README.md
