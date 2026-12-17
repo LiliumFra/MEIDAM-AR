@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks the repository before a merge or a release:
-#   1. every version file is valid JSON and named after its own version;
+#   1. JSON files contain one object; version files match their own names;
 #   2. every exchange version targets an existing data version;
 #   3. every version has its rendered files in dist/, and nothing else is there;
 #   4. no source or rendered file present in a release tag was edited or removed.
@@ -10,10 +10,11 @@ shopt -s nullglob
 
 fail=0
 error() { echo "::error::$*"; fail=1; }
+is_json_document() { jq -es 'length == 1 and (.[0] | type == "object")' "$1" >/dev/null 2>&1; }
 
 for file in standard/*.json exchange/*.json; do
-    if ! jq empty "$file" 2>/dev/null; then
-        error "$file no es JSON válido."
+    if ! is_json_document "$file"; then
+        error "$file debe contener un único objeto JSON."
         continue
     fi
 
@@ -23,6 +24,7 @@ for file in standard/*.json exchange/*.json; do
 done
 
 for file in exchange/*.json; do
+    is_json_document "$file" || continue
     data=$(jq -r '.data_version' "$file")
     [[ -f "standard/$data.json" ]] || error "$file apunta a la versión de datos $data, que no existe."
 done
@@ -40,7 +42,7 @@ fi
 
 for file in dist/*/*/*.json; do
     [[ -f "$file" ]] || continue
-    jq empty "$file" 2>/dev/null || error "$file no es JSON válido."
+    is_json_document "$file" || error "$file debe contener un único objeto JSON."
 done
 
 for tag in $(git tag --list 'v*'); do
