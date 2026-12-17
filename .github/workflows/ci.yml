@@ -16,6 +16,9 @@ jobs:
       - name: Versiones, dist e inmutabilidad
         run: bash scripts/check.sh
 
+      - name: Regresión de inmutabilidad de versiones publicadas
+        run: bash tests/check-immutability.sh
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22
