@@ -53,6 +53,35 @@ for tag in $(git tag --list 'v*'); do
     done
 done
 
+for source in exchange/*.json; do
+    file="dist/exchange/$(basename "$source" .json)/openapi.json"
+    [[ -f "$file" ]] || continue
+    jq empty "$file" >/dev/null 2>&1 || continue
+
+    # OpenAPI Reference Objects require a string $ref. Resolve only direct
+    # local response-component names; other references are outside this check.
+    if ! bad_response_refs=$(jq -r '
+        . as $doc | .paths | objects | to_entries[] | .key as $path |
+        .value | objects | to_entries[] |
+        select(.key | IN("get","put","post","delete","options","head","patch","trace")) |
+        .key as $method | .value | objects | .responses | objects | to_entries[] |
+        select(.key | test("^(default|[1-5]([0-9]{2}|XX))$")) |
+        .key as $status | .value | objects | select(has("$ref")) | ."$ref" |
+        if type != "string" then
+            "$ref debe ser una cadena"
+        else . as $ref |
+            capture("^#/components/responses/(?<name>[A-Za-z0-9._-]+)$").name as $name |
+            select(($doc.components.responses[$name] | type) != "object") |
+            "no existe un objeto de respuesta en \($ref)"
+        end |
+        "\($method | ascii_upcase) \($path): respuesta \($status): \(.)"
+    ' "$file"); then
+        error "No se pudieron verificar las referencias de respuesta de $file."
+    elif [[ -n "$bad_response_refs" ]]; then
+        while IFS= read -r ref; do error "$file: $ref."; done <<<"$bad_response_refs"
+    fi
+done
+
 if [[ $fail -ne 0 ]]; then
     exit 1
 fi
