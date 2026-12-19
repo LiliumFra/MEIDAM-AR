@@ -43,6 +43,15 @@ for file in dist/*/*/*.json; do
     jq empty "$file" 2>/dev/null || error "$file no es JSON válido."
 done
 
+# The OpenAPI document identifies the exchange version, not the data version.
+for file in exchange/*.json; do
+    version=$(basename "$file" .json)
+    openapi="dist/exchange/$version/openapi.json"
+    [[ -f "$openapi" ]] || continue
+    jq -e -s --arg version "$version" 'length > 0 and all(.[]; .info.version == $version)' "$openapi" >/dev/null 2>&1 ||
+        error "$openapi no declara info.version $version."
+done
+
 for tag in $(git tag --list 'v*'); do
     for file in $(git ls-tree -r --name-only "$tag" -- standard exchange dist); do
         if [[ ! -f "$file" ]]; then

@@ -10,7 +10,7 @@ mkdir -p standard exchange dist/standard/0.3.0 dist/exchange/0.3.0
 printf '{"version":"0.3.0"}\n' > standard/0.3.0.json
 printf '{"version":"0.3.0","data_version":"0.3.0"}\n' > exchange/0.3.0.json
 printf '{}\n' > dist/standard/0.3.0/pet.schema.json
-printf '{}\n' > dist/exchange/0.3.0/openapi.json
+printf '{"info":{"version":"0.3.0"}}\n' > dist/exchange/0.3.0/openapi.json
 printf '# Publicado\n' > dist/standard/0.3.0/README.md
 printf '# Publicado\n' > dist/exchange/0.3.0/README.md
 git add .
