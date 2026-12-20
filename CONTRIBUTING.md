@@ -11,6 +11,7 @@ Abrí un issue describiendo el problema o el caso de uso antes de mandar un PR. 
   - **menor** (0.3.0 → 0.4.0): solo agrega campos, valores o estructuras;
   - **mayor** (1.x → 2.0.0): renombra, quita o cambia el significado de algo.
 - Cada archivo nuevo suma su entrada al principio de `changelog`.
+- Para que el cambio se pueda revisar, el PR de una versión nueva lleva dos commits: primero la copia sin tocar de la versión anterior (fuente y `dist/`), después los cambios. Así el segundo commit muestra solo lo que cambia. Además, la CI deja en el resumen del job la diferencia con la versión anterior (`scripts/diff-versions.sh`, que también se puede correr en local).
 - Una versión de intercambio declara en `data_version` la versión de datos que transporta, y esa versión tiene que existir.
 
 ## `dist/` es generado
