@@ -18,6 +18,8 @@ MEIDAM-AR define un lenguaje formal y uniforme para describir mascotas y sus cas
 | MEIDAM-AR Intercambio | 0.2.0 | [dist/exchange/0.2.0](dist/exchange/0.2.0/README.md) | [openapi.json](dist/exchange/0.2.0/openapi.json) |
 | MEIDAM-AR Intercambio | 0.1.0 | [dist/exchange/0.1.0](dist/exchange/0.1.0/README.md) | [openapi.json](dist/exchange/0.1.0/openapi.json) |
 
+Para probar el borrador 0.4.0, ver el [flujo de descubrimiento y su prueba de aceptación](docs/descubrimiento-de-plataformas.md).
+
 Las direcciones canónicas, las que van en `$schema` y `$id`, están en <https://misionmascota.org/desarrolladores>. Este repositorio guarda las fuentes y es el lugar para proponer cambios.
 
 ## Contenido
