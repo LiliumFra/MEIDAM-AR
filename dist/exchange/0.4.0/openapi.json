@@ -1,0 +1,1645 @@
+{
+    "openapi": "3.1.0",
+    "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+    "info": {
+        "title": "MEIDAM-AR Intercambio",
+        "version": "0.3.0",
+        "summary": "Protocolo de intercambio de casos entre plataformas de MEIDAM-AR",
+        "description": "MEIDAM-AR Intercambio define cómo dos plataformas de búsqueda de mascotas comparten casos de pérdida, hallazgo y avistamiento descritos con MEIDAM-AR. Toda plataforma que lo implementa expone los mismos puntos de acceso, de modo que el intercambio funciona en ambos sentidos.\n\nEl flujo central es la búsqueda: una plataforma envía uno de sus casos, la otra lo compara con los suyos y devuelve solo los candidatos que vale la pena revisar. Con esos candidatos, quien preguntó descarga fotos, compara imágenes y decide si sigue el caso.\n\nLos datos de contacto nunca viajan por este protocolo. Quien reconoce a una mascota sigue origin.url y se comunica en la plataforma de origen.\n\nEsta versión es un borrador: puede cambiar antes de la versión 1.0.0.\n\nDesde 0.3.0, una plataforma puede además publicar sus casos de mascotas encontradas en otra que lo acepte (permiso opcional cases:write). La copia muestra su fuente y deriva todo contacto a origin.url.",
+        "license": {
+            "name": "CC BY 4.0",
+            "url": "https://creativecommons.org/licenses/by/4.0/deed.es"
+        }
+    },
+    "servers": [
+        {
+            "url": "https://{host}/meidam/v1",
+            "variables": {
+                "host": {
+                    "default": "misionmascota.org"
+                }
+            }
+        }
+    ],
+    "security": [
+        {
+            "bearer": []
+        }
+    ],
+    "paths": {
+        "/.well-known/meidam.json": {
+            "servers": [
+                {
+                    "url": "https://{host}",
+                    "variables": {
+                        "host": {
+                            "default": "misionmascota.org"
+                        }
+                    }
+                }
+            ],
+            "get": {
+                "operationId": "discovery",
+                "summary": "Descubrimiento",
+                "description": "Cada plataforma publica, sin autenticación, quién es y dónde atiende. El dominio que sirve el archivo es la identidad de la plataforma: publisher debe coincidir con él.",
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Descubrimiento",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Discovery"
+                                },
+                                "example": {
+                                    "publisher": "misionmascota.org",
+                                    "name": "Misión Mascota",
+                                    "base_url": "https://misionmascota.org/meidam/v1",
+                                    "protocol_versions": [
+                                        "0.3.0"
+                                    ],
+                                    "meidam_versions": [
+                                        "0.3.0"
+                                    ],
+                                    "keys_url": "https://misionmascota.org/desarrolladores",
+                                    "terms_url": "https://misionmascota.org/desarrolladores/intercambio",
+                                    "contact_email": "info@misionmascota.org",
+                                    "limits": {
+                                        "per_minute": 60,
+                                        "per_day": 10000,
+                                        "searches_per_day": 500,
+                                        "pushes_per_minute": 30,
+                                        "pushes_per_day": 200
+                                    },
+                                    "capabilities": [
+                                        "cases:write"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/cases": {
+            "get": {
+                "operationId": "cases",
+                "summary": "Listar casos",
+                "description": "Casos compartidos dentro de la ventana, del más reciente al más antiguo. Pensado para una primera carga o para consultar casos puntuales por identificador.",
+                "x-meidam-ability": "cases:read",
+                "parameters": [
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "required": false,
+                        "description": "Tipo de caso.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "lost",
+                                "found",
+                                "seen"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "species",
+                        "in": "query",
+                        "required": false,
+                        "description": "Especie.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "D",
+                                "C"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "required": false,
+                        "description": "Provincia. Un valor de location.state.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "lat",
+                        "in": "query",
+                        "required": false,
+                        "description": "Latitud del centro. Junto con lng y radius_km.",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "lng",
+                        "in": "query",
+                        "required": false,
+                        "description": "Longitud del centro.",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "radius_km",
+                        "in": "query",
+                        "required": false,
+                        "description": "Radio. Hasta 50 km.",
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "ids",
+                        "in": "query",
+                        "required": false,
+                        "description": "Identificadores. origin.id separados por comas, hasta 50. Excluye los demás filtros. Para seguir casos puntuales.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "Tamaño de página. Hasta 100. Por omisión, 50.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Cursor.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Listar casos",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CasePage"
+                                },
+                                "example": {
+                                    "data": [
+                                        {
+                                            "meidam_version": "0.3.0",
+                                            "pet": {
+                                                "species": "D",
+                                                "name": "Toby",
+                                                "name_response": true,
+                                                "gender": "M",
+                                                "breed": "Mestizo",
+                                                "is_pure_bred": false,
+                                                "date_of_birth": "2021-03-01",
+                                                "is_exact_dob": false,
+                                                "is_neutered": "Y",
+                                                "size": 3,
+                                                "weight_kg": 14.5,
+                                                "coat_length": 1,
+                                                "coat_pattern": "B",
+                                                "coat_color_1": "#654321",
+                                                "coat_color_2": "#FFFFFF",
+                                                "eyes_color": "#5A3C28",
+                                                "tail_type": "L",
+                                                "ear_type": "C",
+                                                "collar": "Y",
+                                                "collar_color": "#FF0000",
+                                                "idtag": "N",
+                                                "description": "Mancha blanca en el pecho, muy sociable.",
+                                                "photos": [
+                                                    {
+                                                        "url": "https://misionmascota.org/storage/1842/toby.jpg",
+                                                        "thumbnail_url": "https://misionmascota.org/storage/1842/conversions/toby-thumbnail.jpg"
+                                                    }
+                                                ]
+                                            },
+                                            "lost_pet": {
+                                                "status": "A",
+                                                "source": "INTERNAL",
+                                                "origin": {
+                                                    "publisher": "misionmascota.org",
+                                                    "id": "MMN 1842",
+                                                    "url": "https://misionmascota.org/mascota/ficha/1842"
+                                                },
+                                                "lost_at": "2026-11-15",
+                                                "reported_at": "2026-11-16",
+                                                "location": {
+                                                    "country": "AR",
+                                                    "state": "Buenos Aires",
+                                                    "city": "Lanús",
+                                                    "zone": "Remedios de Escalada",
+                                                    "postal_code": "1826",
+                                                    "street": "Av. Hipólito Yrigoyen y 29 de Septiembre",
+                                                    "lat": -34.727,
+                                                    "lng": -58.395
+                                                },
+                                                "storytelling": "Se asustó con la pirotecnia y salió por el portón.",
+                                                "reward_optin": true
+                                            }
+                                        }
+                                    ],
+                                    "next_cursor": "eyJpZCI6MTg0Mn0"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "urn:meidam-ar:problem:invalid-request: Solicitud inválida; urn:meidam-ar:problem:invalid-cursor: Cursor inválido o vencido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "push",
+                "summary": "Publicar un caso encontrado",
+                "description": "Envía uno de tus casos de mascota encontrada para que quien responde lo publique en su plataforma, con la fuente a la vista y un enlace a origin.url para todo contacto. Es opcional: quien lo atiende lo anuncia en capabilities. En esta versión solo se acepta found_pet. Reglas: origin.publisher es tu dominio y origin.url apunta a él por https; origin.id no lleva barras (/), porque va en la ruta de /cases/inbound/{id}; pet.photos lleva entre 1 y 6 fotos públicas del animal (quien responde las descarga después de contestar); found_at no es futura ni tiene más de 60 días; location trae lat y lng, o state y city. Volver a enviar el mismo origin.id actualiza la copia y renueva su vigencia; cambiar found_pet.status la cierra. Quien responde puede retener el caso para revisarlo antes de publicarlo. Con dry_run=1 solo valida y responde 200 {\"valid\": true}, sin guardar nada.",
+                "x-meidam-ability": "cases:write",
+                "x-meidam-optional": true,
+                "parameters": [
+                    {
+                        "name": "dry_run",
+                        "in": "query",
+                        "required": false,
+                        "description": "Solo validar. Con 1 no se guarda nada.",
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                1
+                            ]
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "description": "Publicar un caso encontrado",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Document"
+                            },
+                            "example": {
+                                "meidam_version": "0.3.0",
+                                "pet": {
+                                    "species": "D",
+                                    "gender": "M",
+                                    "size": 3,
+                                    "coat_length": 1,
+                                    "coat_color_1": "#654321",
+                                    "coat_color_2": "#FFFFFF",
+                                    "collar": "Y",
+                                    "description": "Mancha blanca en el pecho, muy sociable.",
+                                    "photos": [
+                                        {
+                                            "url": "https://otraplataforma.org/fotos/F-5521-1.jpg"
+                                        }
+                                    ]
+                                },
+                                "found_pet": {
+                                    "status": "A",
+                                    "found_at": "2026-11-28",
+                                    "origin": {
+                                        "publisher": "otraplataforma.org",
+                                        "id": "F-5521",
+                                        "url": "https://otraplataforma.org/casos/F-5521"
+                                    },
+                                    "location": {
+                                        "country": "AR",
+                                        "state": "Buenos Aires",
+                                        "city": "Lanús",
+                                        "lat": -34.706,
+                                        "lng": -58.392
+                                    },
+                                    "storytelling": "Estaba en la parada del colectivo, asustado pero sano."
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Publicar un caso encontrado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InboundStatus"
+                                },
+                                "example": {
+                                    "id": "MMP 31",
+                                    "origin": {
+                                        "publisher": "otraplataforma.org",
+                                        "id": "F-5521",
+                                        "url": "https://otraplataforma.org/casos/F-5521"
+                                    },
+                                    "status": "received"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "urn:meidam-ar:problem:invalid-request: Solicitud inválida",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "urn:meidam-ar:problem:rejected-case: Caso rechazado",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "urn:meidam-ar:problem:invalid-document: Documento inválido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/cases/{id}": {
+            "get": {
+                "operationId": "case",
+                "summary": "Leer un caso",
+                "description": "Un caso compartido. Si dejó de compartirse, responde 410: la copia debe borrarse.",
+                "x-meidam-ability": "cases:read",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "origin.id del caso.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Leer un caso",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Document"
+                                },
+                                "example": {
+                                    "meidam_version": "0.3.0",
+                                    "pet": {
+                                        "species": "D",
+                                        "name": "Toby",
+                                        "name_response": true,
+                                        "gender": "M",
+                                        "breed": "Mestizo",
+                                        "is_pure_bred": false,
+                                        "date_of_birth": "2021-03-01",
+                                        "is_exact_dob": false,
+                                        "is_neutered": "Y",
+                                        "size": 3,
+                                        "weight_kg": 14.5,
+                                        "coat_length": 1,
+                                        "coat_pattern": "B",
+                                        "coat_color_1": "#654321",
+                                        "coat_color_2": "#FFFFFF",
+                                        "eyes_color": "#5A3C28",
+                                        "tail_type": "L",
+                                        "ear_type": "C",
+                                        "collar": "Y",
+                                        "collar_color": "#FF0000",
+                                        "idtag": "N",
+                                        "description": "Mancha blanca en el pecho, muy sociable.",
+                                        "photos": [
+                                            {
+                                                "url": "https://misionmascota.org/storage/1842/toby.jpg",
+                                                "thumbnail_url": "https://misionmascota.org/storage/1842/conversions/toby-thumbnail.jpg"
+                                            }
+                                        ]
+                                    },
+                                    "lost_pet": {
+                                        "status": "A",
+                                        "source": "INTERNAL",
+                                        "origin": {
+                                            "publisher": "misionmascota.org",
+                                            "id": "MMN 1842",
+                                            "url": "https://misionmascota.org/mascota/ficha/1842"
+                                        },
+                                        "lost_at": "2026-11-15",
+                                        "reported_at": "2026-11-16",
+                                        "location": {
+                                            "country": "AR",
+                                            "state": "Buenos Aires",
+                                            "city": "Lanús",
+                                            "zone": "Remedios de Escalada",
+                                            "postal_code": "1826",
+                                            "street": "Av. Hipólito Yrigoyen y 29 de Septiembre",
+                                            "lat": -34.727,
+                                            "lng": -58.395
+                                        },
+                                        "storytelling": "Se asustó con la pirotecnia y salió por el portón.",
+                                        "reward_optin": true
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "urn:meidam-ar:problem:not-found: No encontrado",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "urn:meidam-ar:problem:gone: Ya no se comparte",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/changes": {
+            "get": {
+                "operationId": "changes",
+                "summary": "Seguir los cambios",
+                "description": "Altas, modificaciones y bajas en orden, desde el comienzo de la ventana o desde el cursor indicado. Un cambio upsert trae el documento completo; un cambio delete solo trae el origen: la copia debe borrarse dentro de las 24 horas.",
+                "x-meidam-ability": "cases:read",
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "Tamaño de página. Hasta 500. Por omisión, 100.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Cursor. Sin cursor, desde el comienzo de la ventana. Una página vacía con next_cursor indica que no hay novedades: se vuelve a consultar más tarde con el mismo cursor.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Seguir los cambios",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChangePage"
+                                },
+                                "example": {
+                                    "changes": [
+                                        {
+                                            "event": "upsert",
+                                            "at": "2026-11-20T09:12:00-03:00",
+                                            "origin": {
+                                                "publisher": "misionmascota.org",
+                                                "id": "MMN 1842",
+                                                "url": "https://misionmascota.org/mascota/ficha/1842"
+                                            },
+                                            "document": {
+                                                "meidam_version": "0.3.0",
+                                                "pet": {
+                                                    "species": "D",
+                                                    "name": "Toby",
+                                                    "name_response": true,
+                                                    "gender": "M",
+                                                    "breed": "Mestizo",
+                                                    "is_pure_bred": false,
+                                                    "date_of_birth": "2021-03-01",
+                                                    "is_exact_dob": false,
+                                                    "is_neutered": "Y",
+                                                    "size": 3,
+                                                    "weight_kg": 14.5,
+                                                    "coat_length": 1,
+                                                    "coat_pattern": "B",
+                                                    "coat_color_1": "#654321",
+                                                    "coat_color_2": "#FFFFFF",
+                                                    "eyes_color": "#5A3C28",
+                                                    "tail_type": "L",
+                                                    "ear_type": "C",
+                                                    "collar": "Y",
+                                                    "collar_color": "#FF0000",
+                                                    "idtag": "N",
+                                                    "description": "Mancha blanca en el pecho, muy sociable.",
+                                                    "photos": [
+                                                        {
+                                                            "url": "https://misionmascota.org/storage/1842/toby.jpg",
+                                                            "thumbnail_url": "https://misionmascota.org/storage/1842/conversions/toby-thumbnail.jpg"
+                                                        }
+                                                    ]
+                                                },
+                                                "lost_pet": {
+                                                    "status": "A",
+                                                    "source": "INTERNAL",
+                                                    "origin": {
+                                                        "publisher": "misionmascota.org",
+                                                        "id": "MMN 1842",
+                                                        "url": "https://misionmascota.org/mascota/ficha/1842"
+                                                    },
+                                                    "lost_at": "2026-11-15",
+                                                    "reported_at": "2026-11-16",
+                                                    "location": {
+                                                        "country": "AR",
+                                                        "state": "Buenos Aires",
+                                                        "city": "Lanús",
+                                                        "zone": "Remedios de Escalada",
+                                                        "postal_code": "1826",
+                                                        "street": "Av. Hipólito Yrigoyen y 29 de Septiembre",
+                                                        "lat": -34.727,
+                                                        "lng": -58.395
+                                                    },
+                                                    "storytelling": "Se asustó con la pirotecnia y salió por el portón.",
+                                                    "reward_optin": true
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "event": "delete",
+                                            "at": "2026-11-20T10:40:00-03:00",
+                                            "origin": {
+                                                "publisher": "misionmascota.org",
+                                                "id": "MMN 1790",
+                                                "url": "https://misionmascota.org/mascota/ficha/1790"
+                                            }
+                                        }
+                                    ],
+                                    "next_cursor": "eyJzZXEiOjQ0MTJ9"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "urn:meidam-ar:problem:invalid-cursor: Cursor inválido o vencido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/cases/{id}/media": {
+            "get": {
+                "operationId": "media",
+                "summary": "Fotos de un caso",
+                "description": "Las fotos públicas del animal, en tamaño completo, para comparar imágenes. Se piden solo para los candidatos que vale la pena revisar.",
+                "x-meidam-ability": "cases:read",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "origin.id del caso.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Fotos de un caso",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MediaList"
+                                },
+                                "example": {
+                                    "photos": [
+                                        {
+                                            "url": "https://misionmascota.org/storage/1842/toby.jpg",
+                                            "thumbnail_url": "https://misionmascota.org/storage/1842/conversions/toby-thumbnail.jpg"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "urn:meidam-ar:problem:not-found: No encontrado",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "urn:meidam-ar:problem:gone: Ya no se comparte",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/search": {
+            "post": {
+                "operationId": "search",
+                "summary": "Buscar casos parecidos",
+                "description": "Se envía un caso propio; quien responde lo compara con sus casos de tipo opuesto (una pérdida contra hallazgos y avistamientos, y viceversa) y devuelve hasta 20 candidatos que superan su propio umbral, del más parecido al menos parecido. Los documentos de la respuesta no traen fotos. Quien responde puede, además, revisar el caso recibido por su cuenta y seguirlo si lo considera prometedor. La respuesta indica en engine con qué motor se calcularon los puntajes; el de Misión Mascota se describe en el anexo Comparación de casos.",
+                "x-meidam-ability": "search",
+                "requestBody": {
+                    "required": true,
+                    "description": "Un documento con pet y un caso, que incluye origin. Requiere al menos pet.species, pet.size y pet.coat_color_1.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Document"
+                            },
+                            "example": {
+                                "meidam_version": "0.3.0",
+                                "pet": {
+                                    "species": "D",
+                                    "gender": "M",
+                                    "size": 3,
+                                    "coat_length": 1,
+                                    "coat_pattern": "B",
+                                    "coat_color_1": "#654321",
+                                    "coat_color_2": "#FFFFFF",
+                                    "collar": "Y",
+                                    "collar_color": "#FF0000",
+                                    "idtag": "N",
+                                    "description": "Macho mediano, marrón con el pecho blanco. Collar rojo sin chapita."
+                                },
+                                "found_pet": {
+                                    "status": "A",
+                                    "found_at": "2026-11-17",
+                                    "reported_at": "2026-11-17",
+                                    "source": "INTERNAL",
+                                    "origin": {
+                                        "publisher": "otraplataforma.org",
+                                        "id": "F-5521",
+                                        "url": "https://otraplataforma.org/casos/F-5521"
+                                    },
+                                    "location": {
+                                        "country": "AR",
+                                        "state": "Buenos Aires",
+                                        "city": "Lanús",
+                                        "zone": "Monte Chingolo",
+                                        "street": "Camino General Belgrano y Río de Janeiro",
+                                        "lat": -34.733,
+                                        "lng": -58.352
+                                    },
+                                    "storytelling": "Estaba en la parada del colectivo, asustado pero sano."
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Buscar casos parecidos",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SearchResult"
+                                },
+                                "example": {
+                                    "engine": "misionmascota-petcompare/14",
+                                    "candidates": [
+                                        {
+                                            "score": 87,
+                                            "breakdown": {
+                                                "physical": 91,
+                                                "distance_km": 4.2,
+                                                "days_apart": 2
+                                            },
+                                            "document": {
+                                                "meidam_version": "0.3.0",
+                                                "pet": {
+                                                    "species": "D",
+                                                    "name": "Toby",
+                                                    "name_response": true,
+                                                    "gender": "M",
+                                                    "breed": "Mestizo",
+                                                    "is_pure_bred": false,
+                                                    "date_of_birth": "2021-03-01",
+                                                    "is_exact_dob": false,
+                                                    "is_neutered": "Y",
+                                                    "size": 3,
+                                                    "weight_kg": 14.5,
+                                                    "coat_length": 1,
+                                                    "coat_pattern": "B",
+                                                    "coat_color_1": "#654321",
+                                                    "coat_color_2": "#FFFFFF",
+                                                    "eyes_color": "#5A3C28",
+                                                    "tail_type": "L",
+                                                    "ear_type": "C",
+                                                    "collar": "Y",
+                                                    "collar_color": "#FF0000",
+                                                    "idtag": "N",
+                                                    "description": "Mancha blanca en el pecho, muy sociable."
+                                                },
+                                                "lost_pet": {
+                                                    "status": "A",
+                                                    "source": "INTERNAL",
+                                                    "origin": {
+                                                        "publisher": "misionmascota.org",
+                                                        "id": "MMN 1842",
+                                                        "url": "https://misionmascota.org/mascota/ficha/1842"
+                                                    },
+                                                    "lost_at": "2026-11-15",
+                                                    "reported_at": "2026-11-16",
+                                                    "location": {
+                                                        "country": "AR",
+                                                        "state": "Buenos Aires",
+                                                        "city": "Lanús",
+                                                        "zone": "Remedios de Escalada",
+                                                        "postal_code": "1826",
+                                                        "street": "Av. Hipólito Yrigoyen y 29 de Septiembre",
+                                                        "lat": -34.727,
+                                                        "lng": -58.395
+                                                    },
+                                                    "storytelling": "Se asustó con la pirotecnia y salió por el portón.",
+                                                    "reward_optin": true
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "urn:meidam-ar:problem:invalid-document: Documento inválido; urn:meidam-ar:problem:insufficient-pet: Mascota insuficiente para buscar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/matches": {
+            "post": {
+                "operationId": "matches",
+                "summary": "Proponer una coincidencia",
+                "description": "Avisa que un caso de quien responde parece el mismo animal que un caso de quien envía. Se envía solo después de que una persona del equipo de quien envía la revisó. Quien recibe la procesa con su propio circuito de moderación.",
+                "x-meidam-ability": "matches:write",
+                "requestBody": {
+                    "required": true,
+                    "description": "Proponer una coincidencia",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MatchProposal"
+                            },
+                            "example": {
+                                "case": {
+                                    "publisher": "misionmascota.org",
+                                    "id": "MMN 1842",
+                                    "url": "https://misionmascota.org/mascota/ficha/1842"
+                                },
+                                "candidate": {
+                                    "publisher": "otraplataforma.org",
+                                    "id": "F-5521",
+                                    "url": "https://otraplataforma.org/casos/F-5521"
+                                },
+                                "score": 87,
+                                "note": "Misma mancha blanca en el pecho y collar rojo."
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Proponer una coincidencia",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MatchReceipt"
+                                },
+                                "example": {
+                                    "id": "MMS 412",
+                                    "status": "received"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "urn:meidam-ar:problem:invalid-request: Solicitud inválida",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "urn:meidam-ar:problem:not-found: No encontrado",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/cases/inbound/{id}": {
+            "get": {
+                "operationId": "push-status",
+                "summary": "Estado de un caso publicado",
+                "description": "En qué quedó un caso que enviaste: received (en proceso), held (retenido para revisión), published (publicado, con url), rejected (rechazado en moderación, con reason), failed (no se pudo procesar, por ejemplo ninguna foto descargable, con reason) o withdrawn (retirado). No hay avisos automáticos: se consulta.",
+                "x-meidam-ability": "cases:write",
+                "x-meidam-optional": true,
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "origin.id de tu caso.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Estado de un caso publicado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InboundStatus"
+                                },
+                                "example": {
+                                    "id": "MMP 31",
+                                    "origin": {
+                                        "publisher": "otraplataforma.org",
+                                        "id": "F-5521",
+                                        "url": "https://otraplataforma.org/casos/F-5521"
+                                    },
+                                    "status": "published",
+                                    "url": "https://misionmascota.org/mascota/ficha/2210",
+                                    "updated_at": "2026-11-28T14:05:00-03:00"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "urn:meidam-ar:problem:not-found: No encontrado",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "withdraw",
+                "summary": "Retirar un caso publicado",
+                "description": "Quien responde deja de mostrar la copia al instante. Es la vía para cumplir cuando quien publicó en origen pide retirarla. Volver a enviar el caso con POST /cases lo vuelve a poner en proceso.",
+                "x-meidam-ability": "cases:write",
+                "x-meidam-optional": true,
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "origin.id de tu caso.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Retirar un caso publicado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InboundStatus"
+                                },
+                                "example": {
+                                    "id": "MMP 31",
+                                    "origin": {
+                                        "publisher": "otraplataforma.org",
+                                        "id": "F-5521",
+                                        "url": "https://otraplataforma.org/casos/F-5521"
+                                    },
+                                    "status": "withdrawn",
+                                    "updated_at": "2026-11-29T09:12:00-03:00"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "urn:meidam-ar:problem:unauthenticated: Sin autenticar",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "urn:meidam-ar:problem:forbidden: Sin permiso",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "urn:meidam-ar:problem:not-found: No encontrado",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "urn:meidam-ar:problem:rate-limited: Límite excedido",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "bearer": {
+                "type": "http",
+                "scheme": "bearer",
+                "description": "Clave emitida por la plataforma que atiende. Permisos: cases:read, search, matches:write, cases:write."
+            }
+        },
+        "schemas": {
+            "Document": {
+                "description": "Un documento MEIDAM-AR sin la clave $schema.",
+                "$ref": "https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json"
+            },
+            "CasePage": {
+                "type": "object",
+                "required": [
+                    "data",
+                    "next_cursor"
+                ],
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Document"
+                        }
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                }
+            },
+            "Change": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "required": [
+                            "event",
+                            "at",
+                            "origin",
+                            "document"
+                        ],
+                        "properties": {
+                            "event": {
+                                "const": "upsert"
+                            },
+                            "at": {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            "origin": {
+                                "$ref": "https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json#/$defs/origin"
+                            },
+                            "document": {
+                                "$ref": "#/components/schemas/Document"
+                            }
+                        }
+                    },
+                    {
+                        "type": "object",
+                        "required": [
+                            "event",
+                            "at",
+                            "origin"
+                        ],
+                        "properties": {
+                            "event": {
+                                "const": "delete"
+                            },
+                            "at": {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            "origin": {
+                                "$ref": "https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json#/$defs/origin"
+                            }
+                        }
+                    }
+                ]
+            },
+            "ChangePage": {
+                "type": "object",
+                "required": [
+                    "changes",
+                    "next_cursor"
+                ],
+                "properties": {
+                    "changes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Change"
+                        }
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                }
+            },
+            "MediaList": {
+                "type": "object",
+                "required": [
+                    "photos"
+                ],
+                "properties": {
+                    "photos": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "$ref": "https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json#/$defs/photo"
+                        }
+                    }
+                }
+            },
+            "SearchResult": {
+                "type": "object",
+                "required": [
+                    "candidates"
+                ],
+                "properties": {
+                    "candidates": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                            "$ref": "#/components/schemas/Candidate"
+                        }
+                    },
+                    "engine": {
+                        "type": "string",
+                        "maxLength": 100,
+                        "description": "Motor y versión con que quien responde calculó los puntajes, como nombre/versión. Opcional. Un cambio de versión puede cambiar el significado de score."
+                    }
+                }
+            },
+            "Candidate": {
+                "type": "object",
+                "required": [
+                    "score",
+                    "document"
+                ],
+                "properties": {
+                    "score": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "Parecido según quien responde, de 0 a 100. Informativo: cada plataforma usa su propio motor, nombrado en engine. El anexo Comparación de casos describe el de Misión Mascota."
+                    },
+                    "breakdown": {
+                        "$ref": "#/components/schemas/Breakdown"
+                    },
+                    "document": {
+                        "$ref": "#/components/schemas/Document"
+                    }
+                }
+            },
+            "Breakdown": {
+                "type": "object",
+                "description": "Opcional. Cómo se llegó al puntaje.",
+                "properties": {
+                    "physical": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "Parecido de los rasgos físicos."
+                    },
+                    "distance_km": {
+                        "type": "number",
+                        "minimum": 0,
+                        "description": "Distancia entre los lugares de ambos casos."
+                    },
+                    "days_apart": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Días entre las fechas de ambos casos."
+                    }
+                }
+            },
+            "MatchProposal": {
+                "type": "object",
+                "required": [
+                    "case",
+                    "candidate"
+                ],
+                "properties": {
+                    "case": {
+                        "$ref": "https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json#/$defs/origin",
+                        "description": "El caso de quien recibe."
+                    },
+                    "candidate": {
+                        "$ref": "https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json#/$defs/origin",
+                        "description": "El caso de quien envía."
+                    },
+                    "score": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 1000,
+                        "description": "Qué vio la persona que revisó. Sin datos de contacto."
+                    }
+                }
+            },
+            "MatchReceipt": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "status"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Identificador de la propuesta en quien recibe."
+                    },
+                    "status": {
+                        "const": "received"
+                    }
+                }
+            },
+            "Discovery": {
+                "type": "object",
+                "required": [
+                    "publisher",
+                    "name",
+                    "base_url",
+                    "protocol_versions",
+                    "meidam_versions",
+                    "keys_url",
+                    "terms_url",
+                    "contact_email"
+                ],
+                "properties": {
+                    "publisher": {
+                        "type": "string",
+                        "format": "hostname"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "base_url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "protocol_versions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "meidam_versions": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "keys_url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "terms_url": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "contact_email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "limits": {
+                        "type": "object",
+                        "properties": {
+                            "per_minute": {
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "per_day": {
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "searches_per_day": {
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "pushes_per_minute": {
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "pushes_per_day": {
+                                "type": "integer",
+                                "minimum": 1
+                            }
+                        }
+                    },
+                    "capabilities": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "Problem": {
+                "type": "object",
+                "required": [
+                    "type",
+                    "title",
+                    "status"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "format": "uri"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer"
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "description": "Solo en invalid-document: mensajes por campo, con la ruta en notación de puntos.",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "InboundStatus": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "origin",
+                    "status"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Identificador del caso recibido en quien responde."
+                    },
+                    "origin": {
+                        "$ref": "https://misionmascota.org/desarrolladores/estandar/0.3.0/pet.schema.json#/$defs/origin"
+                    },
+                    "status": {
+                        "enum": [
+                            "received",
+                            "held",
+                            "published",
+                            "rejected",
+                            "failed",
+                            "withdrawn"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "Por qué quedó rejected o failed."
+                    },
+                    "url": {
+                        "type": "string",
+                        "format": "uri",
+                        "description": "Página pública de la copia, solo con published."
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            }
+        }
+    }
+}

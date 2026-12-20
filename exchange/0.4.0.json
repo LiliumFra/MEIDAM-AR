@@ -1,0 +1,2200 @@
+{
+    "acronym": "MEIDAM-AR Intercambio",
+    "title": "Protocolo de intercambio de casos entre plataformas de MEIDAM-AR",
+    "publisher": "Misión Mascota",
+    "version": "0.3.0",
+    "status": "draft",
+    "released_at": "2026-12-01",
+    "license": {
+        "name": "CC BY 4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/deed.es"
+    },
+    "data_version": "0.3.0",
+    "base_path": "/meidam/v1",
+    "purpose": [
+        "MEIDAM-AR Intercambio define cómo dos plataformas de búsqueda de mascotas comparten casos de pérdida, hallazgo y avistamiento descritos con MEIDAM-AR. Toda plataforma que lo implementa expone los mismos puntos de acceso, de modo que el intercambio funciona en ambos sentidos.",
+        "El flujo central es la búsqueda: una plataforma envía uno de sus casos, la otra lo compara con los suyos y devuelve solo los candidatos que vale la pena revisar. Con esos candidatos, quien preguntó descarga fotos, compara imágenes y decide si sigue el caso.",
+        "Los datos de contacto nunca viajan por este protocolo. Quien reconoce a una mascota sigue origin.url y se comunica en la plataforma de origen.",
+        "Esta versión es un borrador: puede cambiar antes de la versión 1.0.0.",
+        "Desde 0.3.0, una plataforma puede además publicar sus casos de mascotas encontradas en otra que lo acepte (permiso opcional cases:write). La copia muestra su fuente y deriva todo contacto a origin.url."
+    ],
+    "conventions": [
+        {
+            "term": "Transporte",
+            "text": "Solo HTTPS. Cuerpos JSON en UTF-8 (application/json)."
+        },
+        {
+            "term": "Autenticación",
+            "text": "Cada plataforma emite claves a las demás. La clave viaja en la cabecera Authorization: Bearer <clave> y habilita permisos concretos."
+        },
+        {
+            "term": "Documentos",
+            "text": "Cada caso viaja como un documento MEIDAM-AR (mascota + un caso), sin la clave $schema. Cada documento declara su meidam_version."
+        },
+        {
+            "term": "Identidad",
+            "text": "Un caso se identifica por el par origin.publisher + origin.id. En las rutas, {id} es origin.id codificado según RFC 3986."
+        },
+        {
+            "term": "Paginación",
+            "text": "Por cursor opaco. La respuesta trae next_cursor; null indica el final. Un cursor puede vencer: ante 400 invalid-cursor se vuelve a empezar sin cursor."
+        },
+        {
+            "term": "Fechas y horas",
+            "text": "Fechas AAAA-MM-DD. Momentos (at) en ISO 8601 con zona horaria, por ejemplo 2026-11-20T14:05:00-03:00."
+        },
+        {
+            "term": "Ventana",
+            "text": "Se comparten casos actualizados en los últimos 180 días. Un caso cerrado (status distinto de A) se sigue compartiendo dentro de la ventana para que las copias se cierren."
+        },
+        {
+            "term": "Errores",
+            "text": "RFC 9457 (application/problem+json). El campo type es un URN urn:meidam-ar:problem:<código>."
+        },
+        {
+            "term": "Límites",
+            "text": "Cada plataforma fija los suyos y los informa en su descubrimiento. Al excederlos responde 429 con la cabecera Retry-After."
+        },
+        {
+            "term": "Versionado",
+            "text": "La versión mayor del protocolo va en la ruta (/meidam/v1). Dentro de una versión mayor, los clientes ignoran los campos que no conocen."
+        }
+    ],
+    "abilities": [
+        {
+            "code": "cases:read",
+            "label": "Leer casos, cambios y fotos"
+        },
+        {
+            "code": "search",
+            "label": "Buscar casos parecidos"
+        },
+        {
+            "code": "matches:write",
+            "label": "Proponer coincidencias"
+        },
+        {
+            "code": "cases:write",
+            "label": "Publicar casos encontrados en la otra plataforma (opcional)"
+        }
+    ],
+    "discovery": {
+        "path": "/.well-known/meidam.json",
+        "description": "Cada plataforma publica, sin autenticación, quién es y dónde atiende. El dominio que sirve el archivo es la identidad de la plataforma: publisher debe coincidir con él.",
+        "fields": [
+            {
+                "name": "publisher",
+                "type": "string",
+                "required": true,
+                "label": "Dominio de la plataforma"
+            },
+            {
+                "name": "name",
+                "type": "string",
+                "required": true,
+                "label": "Nombre para mostrar"
+            },
+            {
+                "name": "base_url",
+                "type": "string",
+                "required": true,
+                "label": "URL base del protocolo",
+                "notes": "Termina en la versión mayor, por ejemplo https://misionmascota.org/meidam/v1."
+            },
+            {
+                "name": "protocol_versions",
+                "type": "array",
+                "required": true,
+                "label": "Versiones del protocolo que atiende"
+            },
+            {
+                "name": "meidam_versions",
+                "type": "array",
+                "required": true,
+                "label": "Versiones de MEIDAM-AR que produce y acepta"
+            },
+            {
+                "name": "keys_url",
+                "type": "string",
+                "required": true,
+                "label": "Dónde pedir una clave"
+            },
+            {
+                "name": "terms_url",
+                "type": "string",
+                "required": true,
+                "label": "Condiciones de uso de los datos"
+            },
+            {
+                "name": "contact_email",
+                "type": "string",
+                "required": true,
+                "label": "Correo del equipo técnico"
+            },
+            {
+                "name": "limits",
+                "type": "object",
+                "label": "Límites por clave",
+                "notes": "per_minute, per_day y searches_per_day; con cases:write, también pushes_per_minute y pushes_per_day."
+            },
+            {
+                "name": "capabilities",
+                "type": "array",
+                "label": "Permisos opcionales que atiende",
+                "notes": "Por ejemplo [\"cases:write\"]. Sin el campo, solo atiende los obligatorios."
+            }
+        ],
+        "example": {
+            "publisher": "misionmascota.org",
+            "name": "Misión Mascota",
+            "base_url": "https://misionmascota.org/meidam/v1",
+            "protocol_versions": [
+                "0.3.0"
+            ],
+            "meidam_versions": [
+                "0.3.0"
+            ],
+            "keys_url": "https://misionmascota.org/desarrolladores",
+            "terms_url": "https://misionmascota.org/desarrolladores/intercambio",
+            "contact_email": "info@misionmascota.org",
+            "limits": {
+                "per_minute": 60,
+                "per_day": 10000,
+                "searches_per_day": 500,
+                "pushes_per_minute": 30,
+                "pushes_per_day": 200
+            },
+            "capabilities": [
+                "cases:write"
+            ]
+        }
+    },
+    "endpoints": [
+        {
+            "key": "cases",
+            "method": "GET",
+            "path": "/cases",
+            "ability": "cases:read",
+            "summary": "Listar casos",
+            "description": "Casos compartidos dentro de la ventana, del más reciente al más antiguo. Pensado para una primera carga o para consultar casos puntuales por identificador.",
+            "parameters": [
+                {
+                    "name": "type",
+                    "in": "query",
+                    "type": "string",
+                    "label": "Tipo de caso",
+                    "values": [
+                        "lost",
+                        "found",
+                        "seen"
+                    ]
+                },
+                {
+                    "name": "species",
+                    "in": "query",
+                    "type": "string",
+                    "label": "Especie",
+                    "values": [
+                        "D",
+                        "C"
+                    ]
+                },
+                {
+                    "name": "state",
+                    "in": "query",
+                    "type": "string",
+                    "label": "Provincia",
+                    "notes": "Un valor de location.state."
+                },
+                {
+                    "name": "lat",
+                    "in": "query",
+                    "type": "number",
+                    "label": "Latitud del centro",
+                    "notes": "Junto con lng y radius_km."
+                },
+                {
+                    "name": "lng",
+                    "in": "query",
+                    "type": "number",
+                    "label": "Longitud del centro"
+                },
+                {
+                    "name": "radius_km",
+                    "in": "query",
+                    "type": "number",
+                    "label": "Radio",
+                    "notes": "Hasta 50 km."
+                },
+                {
+                    "name": "ids",
+                    "in": "query",
+                    "type": "string",
+                    "label": "Identificadores",
+                    "notes": "origin.id separados por comas, hasta 50. Excluye los demás filtros. Para seguir casos puntuales."
+                },
+                {
+                    "name": "limit",
+                    "in": "query",
+                    "type": "integer",
+                    "label": "Tamaño de página",
+                    "notes": "Hasta 100. Por omisión, 50."
+                },
+                {
+                    "name": "cursor",
+                    "in": "query",
+                    "type": "string",
+                    "label": "Cursor"
+                }
+            ],
+            "response": {
+                "status": 200,
+                "schema": "CasePage",
+                "example": {
+                    "data": [
+                        "@example:lost_pet"
+                    ],
+                    "next_cursor": "eyJpZCI6MTg0Mn0"
+                }
+            },
+            "errors": [
+                "invalid-request",
+                "invalid-cursor",
+                "unauthenticated",
+                "forbidden",
+                "rate-limited"
+            ]
+        },
+        {
+            "key": "case",
+            "method": "GET",
+            "path": "/cases/{id}",
+            "ability": "cases:read",
+            "summary": "Leer un caso",
+            "description": "Un caso compartido. Si dejó de compartirse, responde 410: la copia debe borrarse.",
+            "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "type": "string",
+                    "required": true,
+                    "label": "origin.id del caso"
+                }
+            ],
+            "response": {
+                "status": 200,
+                "schema": "Document",
+                "example": "@example:lost_pet"
+            },
+            "errors": [
+                "unauthenticated",
+                "forbidden",
+                "not-found",
+                "gone",
+                "rate-limited"
+            ]
+        },
+        {
+            "key": "changes",
+            "method": "GET",
+            "path": "/changes",
+            "ability": "cases:read",
+            "summary": "Seguir los cambios",
+            "description": "Altas, modificaciones y bajas en orden, desde el comienzo de la ventana o desde el cursor indicado. Un cambio upsert trae el documento completo; un cambio delete solo trae el origen: la copia debe borrarse dentro de las 24 horas.",
+            "parameters": [
+                {
+                    "name": "limit",
+                    "in": "query",
+                    "type": "integer",
+                    "label": "Tamaño de página",
+                    "notes": "Hasta 500. Por omisión, 100."
+                },
+                {
+                    "name": "cursor",
+                    "in": "query",
+                    "type": "string",
+                    "label": "Cursor",
+                    "notes": "Sin cursor, desde el comienzo de la ventana. Una página vacía con next_cursor indica que no hay novedades: se vuelve a consultar más tarde con el mismo cursor."
+                }
+            ],
+            "response": {
+                "status": 200,
+                "schema": "ChangePage",
+                "example": {
+                    "changes": [
+                        {
+                            "event": "upsert",
+                            "at": "2026-11-20T09:12:00-03:00",
+                            "origin": "@origin:lost_pet",
+                            "document": "@example:lost_pet"
+                        },
+                        {
+                            "event": "delete",
+                            "at": "2026-11-20T10:40:00-03:00",
+                            "origin": {
+                                "publisher": "misionmascota.org",
+                                "id": "MMN 1790",
+                                "url": "https://misionmascota.org/mascota/ficha/1790"
+                            }
+                        }
+                    ],
+                    "next_cursor": "eyJzZXEiOjQ0MTJ9"
+                }
+            },
+            "errors": [
+                "invalid-cursor",
+                "unauthenticated",
+                "forbidden",
+                "rate-limited"
+            ]
+        },
+        {
+            "key": "media",
+            "method": "GET",
+            "path": "/cases/{id}/media",
+            "ability": "cases:read",
+            "summary": "Fotos de un caso",
+            "description": "Las fotos públicas del animal, en tamaño completo, para comparar imágenes. Se piden solo para los candidatos que vale la pena revisar.",
+            "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "type": "string",
+                    "required": true,
+                    "label": "origin.id del caso"
+                }
+            ],
+            "response": {
+                "status": 200,
+                "schema": "MediaList",
+                "example": {
+                    "photos": "@photos:lost_pet"
+                }
+            },
+            "errors": [
+                "unauthenticated",
+                "forbidden",
+                "not-found",
+                "gone",
+                "rate-limited"
+            ]
+        },
+        {
+            "key": "search",
+            "method": "POST",
+            "path": "/search",
+            "ability": "search",
+            "summary": "Buscar casos parecidos",
+            "description": "Se envía un caso propio; quien responde lo compara con sus casos de tipo opuesto (una pérdida contra hallazgos y avistamientos, y viceversa) y devuelve hasta 20 candidatos que superan su propio umbral, del más parecido al menos parecido. Los documentos de la respuesta no traen fotos. Quien responde puede, además, revisar el caso recibido por su cuenta y seguirlo si lo considera prometedor. La respuesta indica en engine con qué motor se calcularon los puntajes; el de Misión Mascota se describe en el anexo Comparación de casos.",
+            "request": {
+                "schema": "Document",
+                "notes": "Un documento con pet y un caso, que incluye origin. Requiere al menos pet.species, pet.size y pet.coat_color_1.",
+                "example": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_pattern": "B",
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N",
+                        "description": "Macho mediano, marrón con el pecho blanco. Collar rojo sin chapita."
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2026-11-17",
+                        "reported_at": "2026-11-17",
+                        "source": "INTERNAL",
+                        "origin": {
+                            "publisher": "otraplataforma.org",
+                            "id": "F-5521",
+                            "url": "https://otraplataforma.org/casos/F-5521"
+                        },
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "city": "Lanús",
+                            "zone": "Monte Chingolo",
+                            "street": "Camino General Belgrano y Río de Janeiro",
+                            "lat": -34.733,
+                            "lng": -58.352
+                        },
+                        "storytelling": "Estaba en la parada del colectivo, asustado pero sano."
+                    }
+                }
+            },
+            "response": {
+                "status": 200,
+                "schema": "SearchResult",
+                "example": {
+                    "engine": "misionmascota-petcompare/14",
+                    "candidates": [
+                        {
+                            "score": 87,
+                            "breakdown": {
+                                "physical": 91,
+                                "distance_km": 4.2,
+                                "days_apart": 2
+                            },
+                            "document": "@example-without-photos:lost_pet"
+                        }
+                    ]
+                }
+            },
+            "errors": [
+                "invalid-document",
+                "insufficient-pet",
+                "unauthenticated",
+                "forbidden",
+                "rate-limited"
+            ]
+        },
+        {
+            "key": "matches",
+            "method": "POST",
+            "path": "/matches",
+            "ability": "matches:write",
+            "summary": "Proponer una coincidencia",
+            "description": "Avisa que un caso de quien responde parece el mismo animal que un caso de quien envía. Se envía solo después de que una persona del equipo de quien envía la revisó. Quien recibe la procesa con su propio circuito de moderación.",
+            "request": {
+                "schema": "MatchProposal",
+                "example": {
+                    "case": {
+                        "publisher": "misionmascota.org",
+                        "id": "MMN 1842",
+                        "url": "https://misionmascota.org/mascota/ficha/1842"
+                    },
+                    "candidate": {
+                        "publisher": "otraplataforma.org",
+                        "id": "F-5521",
+                        "url": "https://otraplataforma.org/casos/F-5521"
+                    },
+                    "score": 87,
+                    "note": "Misma mancha blanca en el pecho y collar rojo."
+                }
+            },
+            "response": {
+                "status": 202,
+                "schema": "MatchReceipt",
+                "example": {
+                    "id": "MMS 412",
+                    "status": "received"
+                }
+            },
+            "errors": [
+                "invalid-request",
+                "unauthenticated",
+                "forbidden",
+                "not-found",
+                "rate-limited"
+            ]
+        },
+        {
+            "key": "push",
+            "method": "POST",
+            "path": "/cases",
+            "ability": "cases:write",
+            "optional": true,
+            "summary": "Publicar un caso encontrado",
+            "description": "Envía uno de tus casos de mascota encontrada para que quien responde lo publique en su plataforma, con la fuente a la vista y un enlace a origin.url para todo contacto. Es opcional: quien lo atiende lo anuncia en capabilities. En esta versión solo se acepta found_pet. Reglas: origin.publisher es tu dominio y origin.url apunta a él por https; origin.id no lleva barras (/), porque va en la ruta de /cases/inbound/{id}; pet.photos lleva entre 1 y 6 fotos públicas del animal (quien responde las descarga después de contestar); found_at no es futura ni tiene más de 60 días; location trae lat y lng, o state y city. Volver a enviar el mismo origin.id actualiza la copia y renueva su vigencia; cambiar found_pet.status la cierra. Quien responde puede retener el caso para revisarlo antes de publicarlo. Con dry_run=1 solo valida y responde 200 {\"valid\": true}, sin guardar nada.",
+            "parameters": [
+                {
+                    "name": "dry_run",
+                    "in": "query",
+                    "type": "integer",
+                    "values": [
+                        0,
+                        1
+                    ],
+                    "label": "Solo validar",
+                    "notes": "Con 1 no se guarda nada."
+                }
+            ],
+            "request": {
+                "schema": "Document",
+                "example": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "collar": "Y",
+                        "description": "Mancha blanca en el pecho, muy sociable.",
+                        "photos": [
+                            {
+                                "url": "https://otraplataforma.org/fotos/F-5521-1.jpg"
+                            }
+                        ]
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2026-11-28",
+                        "origin": {
+                            "publisher": "otraplataforma.org",
+                            "id": "F-5521",
+                            "url": "https://otraplataforma.org/casos/F-5521"
+                        },
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "city": "Lanús",
+                            "lat": -34.706,
+                            "lng": -58.392
+                        },
+                        "storytelling": "Estaba en la parada del colectivo, asustado pero sano."
+                    }
+                }
+            },
+            "response": {
+                "status": 202,
+                "schema": "InboundStatus",
+                "example": {
+                    "id": "MMP 31",
+                    "origin": {
+                        "publisher": "otraplataforma.org",
+                        "id": "F-5521",
+                        "url": "https://otraplataforma.org/casos/F-5521"
+                    },
+                    "status": "received"
+                }
+            },
+            "errors": [
+                "invalid-request",
+                "invalid-document",
+                "unauthenticated",
+                "forbidden",
+                "rejected-case",
+                "rate-limited"
+            ]
+        },
+        {
+            "key": "push-status",
+            "method": "GET",
+            "path": "/cases/inbound/{id}",
+            "ability": "cases:write",
+            "optional": true,
+            "summary": "Estado de un caso publicado",
+            "description": "En qué quedó un caso que enviaste: received (en proceso), held (retenido para revisión), published (publicado, con url), rejected (rechazado en moderación, con reason), failed (no se pudo procesar, por ejemplo ninguna foto descargable, con reason) o withdrawn (retirado). No hay avisos automáticos: se consulta.",
+            "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "type": "string",
+                    "required": true,
+                    "label": "origin.id de tu caso"
+                }
+            ],
+            "response": {
+                "status": 200,
+                "schema": "InboundStatus",
+                "example": {
+                    "id": "MMP 31",
+                    "origin": {
+                        "publisher": "otraplataforma.org",
+                        "id": "F-5521",
+                        "url": "https://otraplataforma.org/casos/F-5521"
+                    },
+                    "status": "published",
+                    "url": "https://misionmascota.org/mascota/ficha/2210",
+                    "updated_at": "2026-11-28T14:05:00-03:00"
+                }
+            },
+            "errors": [
+                "unauthenticated",
+                "forbidden",
+                "not-found",
+                "rate-limited"
+            ]
+        },
+        {
+            "key": "withdraw",
+            "method": "DELETE",
+            "path": "/cases/inbound/{id}",
+            "ability": "cases:write",
+            "optional": true,
+            "summary": "Retirar un caso publicado",
+            "description": "Quien responde deja de mostrar la copia al instante. Es la vía para cumplir cuando quien publicó en origen pide retirarla. Volver a enviar el caso con POST /cases lo vuelve a poner en proceso.",
+            "parameters": [
+                {
+                    "name": "id",
+                    "in": "path",
+                    "type": "string",
+                    "required": true,
+                    "label": "origin.id de tu caso"
+                }
+            ],
+            "response": {
+                "status": 200,
+                "schema": "InboundStatus",
+                "example": {
+                    "id": "MMP 31",
+                    "origin": {
+                        "publisher": "otraplataforma.org",
+                        "id": "F-5521",
+                        "url": "https://otraplataforma.org/casos/F-5521"
+                    },
+                    "status": "withdrawn",
+                    "updated_at": "2026-11-29T09:12:00-03:00"
+                }
+            },
+            "errors": [
+                "unauthenticated",
+                "forbidden",
+                "not-found",
+                "rate-limited"
+            ]
+        }
+    ],
+    "schemas": {
+        "Document": {
+            "description": "Un documento MEIDAM-AR sin la clave $schema.",
+            "$ref": "@data"
+        },
+        "CasePage": {
+            "type": "object",
+            "required": [
+                "data",
+                "next_cursor"
+            ],
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/components/schemas/Document"
+                    }
+                },
+                "next_cursor": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            }
+        },
+        "Change": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "required": [
+                        "event",
+                        "at",
+                        "origin",
+                        "document"
+                    ],
+                    "properties": {
+                        "event": {
+                            "const": "upsert"
+                        },
+                        "at": {
+                            "type": "string",
+                            "format": "date-time"
+                        },
+                        "origin": {
+                            "$ref": "@data#/$defs/origin"
+                        },
+                        "document": {
+                            "$ref": "#/components/schemas/Document"
+                        }
+                    }
+                },
+                {
+                    "type": "object",
+                    "required": [
+                        "event",
+                        "at",
+                        "origin"
+                    ],
+                    "properties": {
+                        "event": {
+                            "const": "delete"
+                        },
+                        "at": {
+                            "type": "string",
+                            "format": "date-time"
+                        },
+                        "origin": {
+                            "$ref": "@data#/$defs/origin"
+                        }
+                    }
+                }
+            ]
+        },
+        "ChangePage": {
+            "type": "object",
+            "required": [
+                "changes",
+                "next_cursor"
+            ],
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/components/schemas/Change"
+                    }
+                },
+                "next_cursor": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            }
+        },
+        "MediaList": {
+            "type": "object",
+            "required": [
+                "photos"
+            ],
+            "properties": {
+                "photos": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                        "$ref": "@data#/$defs/photo"
+                    }
+                }
+            }
+        },
+        "SearchResult": {
+            "type": "object",
+            "required": [
+                "candidates"
+            ],
+            "properties": {
+                "candidates": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                        "$ref": "#/components/schemas/Candidate"
+                    }
+                },
+                "engine": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Motor y versión con que quien responde calculó los puntajes, como nombre/versión. Opcional. Un cambio de versión puede cambiar el significado de score."
+                }
+            }
+        },
+        "Candidate": {
+            "type": "object",
+            "required": [
+                "score",
+                "document"
+            ],
+            "properties": {
+                "score": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Parecido según quien responde, de 0 a 100. Informativo: cada plataforma usa su propio motor, nombrado en engine. El anexo Comparación de casos describe el de Misión Mascota."
+                },
+                "breakdown": {
+                    "$ref": "#/components/schemas/Breakdown"
+                },
+                "document": {
+                    "$ref": "#/components/schemas/Document"
+                }
+            }
+        },
+        "Breakdown": {
+            "type": "object",
+            "description": "Opcional. Cómo se llegó al puntaje.",
+            "properties": {
+                "physical": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Parecido de los rasgos físicos."
+                },
+                "distance_km": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "Distancia entre los lugares de ambos casos."
+                },
+                "days_apart": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Días entre las fechas de ambos casos."
+                }
+            }
+        },
+        "MatchProposal": {
+            "type": "object",
+            "required": [
+                "case",
+                "candidate"
+            ],
+            "properties": {
+                "case": {
+                    "$ref": "@data#/$defs/origin",
+                    "description": "El caso de quien recibe."
+                },
+                "candidate": {
+                    "$ref": "@data#/$defs/origin",
+                    "description": "El caso de quien envía."
+                },
+                "score": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                },
+                "note": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Qué vio la persona que revisó. Sin datos de contacto."
+                }
+            }
+        },
+        "MatchReceipt": {
+            "type": "object",
+            "required": [
+                "id",
+                "status"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "Identificador de la propuesta en quien recibe."
+                },
+                "status": {
+                    "const": "received"
+                }
+            }
+        },
+        "Discovery": {
+            "type": "object",
+            "required": [
+                "publisher",
+                "name",
+                "base_url",
+                "protocol_versions",
+                "meidam_versions",
+                "keys_url",
+                "terms_url",
+                "contact_email"
+            ],
+            "properties": {
+                "publisher": {
+                    "type": "string",
+                    "format": "hostname"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "base_url": {
+                    "type": "string",
+                    "format": "uri"
+                },
+                "protocol_versions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "meidam_versions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "keys_url": {
+                    "type": "string",
+                    "format": "uri"
+                },
+                "terms_url": {
+                    "type": "string",
+                    "format": "uri"
+                },
+                "contact_email": {
+                    "type": "string",
+                    "format": "email"
+                },
+                "limits": {
+                    "type": "object",
+                    "properties": {
+                        "per_minute": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "per_day": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "searches_per_day": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "pushes_per_minute": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "pushes_per_day": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                },
+                "capabilities": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "Problem": {
+            "type": "object",
+            "required": [
+                "type",
+                "title",
+                "status"
+            ],
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "format": "uri"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "integer"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "errors": {
+                    "type": "object",
+                    "description": "Solo en invalid-document: mensajes por campo, con la ruta en notación de puntos.",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "InboundStatus": {
+            "type": "object",
+            "required": [
+                "id",
+                "origin",
+                "status"
+            ],
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "description": "Identificador del caso recibido en quien responde."
+                },
+                "origin": {
+                    "$ref": "@data#/$defs/origin"
+                },
+                "status": {
+                    "enum": [
+                        "received",
+                        "held",
+                        "published",
+                        "rejected",
+                        "failed",
+                        "withdrawn"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "description": "Por qué quedó rejected o failed."
+                },
+                "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "Página pública de la copia, solo con published."
+                },
+                "updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                }
+            }
+        }
+    },
+    "errors": [
+        {
+            "code": "invalid-request",
+            "status": 400,
+            "title": "Solicitud inválida",
+            "text": "Un parámetro falta, sobra o tiene un valor no válido."
+        },
+        {
+            "code": "invalid-cursor",
+            "status": 400,
+            "title": "Cursor inválido o vencido",
+            "text": "Volver a empezar sin cursor."
+        },
+        {
+            "code": "unauthenticated",
+            "status": 401,
+            "title": "Sin autenticar",
+            "text": "Falta la clave o no es válida."
+        },
+        {
+            "code": "forbidden",
+            "status": 403,
+            "title": "Sin permiso",
+            "text": "La clave no tiene el permiso necesario, o está pausada o revocada."
+        },
+        {
+            "code": "not-found",
+            "status": 404,
+            "title": "No encontrado",
+            "text": "El caso no existe o nunca se compartió."
+        },
+        {
+            "code": "rejected-case",
+            "status": 409,
+            "title": "Caso rechazado",
+            "text": "Quien recibe rechazó el caso en moderación y no lo vuelve a evaluar. Escribí a su equipo técnico si creés que es un error."
+        },
+        {
+            "code": "gone",
+            "status": 410,
+            "title": "Ya no se comparte",
+            "text": "El caso se compartió y dejó de compartirse. La copia debe borrarse."
+        },
+        {
+            "code": "invalid-document",
+            "status": 422,
+            "title": "Documento inválido",
+            "text": "El documento no cumple MEIDAM-AR o le falta origin. El detalle va en errors."
+        },
+        {
+            "code": "insufficient-pet",
+            "status": 422,
+            "title": "Mascota insuficiente para buscar",
+            "text": "Una búsqueda requiere al menos pet.species, pet.size y pet.coat_color_1."
+        },
+        {
+            "code": "rate-limited",
+            "status": 429,
+            "title": "Límite excedido",
+            "text": "Reintentar después de los segundos indicados en Retry-After."
+        }
+    ],
+    "problem_example": {
+        "type": "urn:meidam-ar:problem:insufficient-pet",
+        "title": "Mascota insuficiente para buscar",
+        "status": 422,
+        "detail": "Falta pet.size."
+    },
+    "obligations": [
+        "Implementar todos los puntos de acceso obligatorios de esta versión y publicar el archivo de descubrimiento. Los opcionales que se atiendan se anuncian en capabilities.",
+        "No enviar nunca datos de contacto: ni en campos, ni en textos libres, ni en fotos.",
+        "Compartir solo fotos del animal que sean públicas en la plataforma de origen. Nunca afiches ni fotos con personas.",
+        "Redondear las coordenadas a tres decimales antes de compartirlas.",
+        "No compartir casos cuyos responsables se opusieron, ni casos importados de otras fuentes sin derecho a redistribuirlos.",
+        "Borrar una copia dentro de las 24 horas de recibir un cambio delete o una respuesta 410, y descartar las copias no actualizadas en 180 días.",
+        "Usar los datos solo para reunir mascotas con sus familias. No revenderlos ni cederlos.",
+        "Mostrar el origen de cada caso ajeno, con un enlace a origin.url.",
+        "Rechazar búsquedas sin origin y devolver como máximo 20 candidatos por búsqueda.",
+        "Proponer coincidencias solo después de una revisión humana.",
+        "Publicar casos en otra plataforma (cases:write) solo con el consentimiento de quien los publicó en origen, y retirarlos con DELETE /cases/inbound/{id} dentro de las 24 horas en que lo pida o en que el caso deje de compartirse.",
+        "Quien recibe casos por cases:write muestra su fuente con un enlace a origin.url, no ofrece un contacto propio para ellos y no los vuelve a compartir con terceros."
+    ],
+    "comparison": {
+        "engine": "misionmascota-petcompare/14",
+        "title": "Comparación de casos",
+        "intro": [
+            "Este anexo es informativo. Describe cómo Misión Mascota decide qué pares de casos comparar y cómo calcula su parecido, con la precisión necesaria para reproducir sus resultados. Ninguna plataforma está obligada a usarlo: cada una responde las búsquedas con su propio motor y lo nombra en engine.",
+            "Describe exactamente el motor misionmascota-petcompare/14, incluidos los comportamientos que una versión futura podría corregir. Cuando el motor cambie, se publicará una versión nueva de este protocolo con el anexo actualizado. La intención declarada es que la preselección y el puntaje lleguen a ser el mecanismo común entre plataformas (ver Previsto).",
+            "Notación: a y b son los valores de un mismo campo en los dos casos; ∅ significa que un criterio no aplica y queda fuera de la suma; trunc(x) descarta la parte decimal; lineal(d, t) = 1 − d/t si d ≤ t y 0 si no. Un dato ausente es un campo null o faltante en el documento."
+        ],
+        "sections": [
+            {
+                "key": "puntaje",
+                "title": "A. Puntaje",
+                "blocks": [
+                    {
+                        "type": "p",
+                        "text": "El puntaje compara dos mascotas, la de una pérdida y la de un hallazgo o avistamiento. Todas las reglas son simétricas: intercambiar los lados no cambia el resultado."
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Condiciones excluyentes"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "Especie distinta: el puntaje es 0 y el peso aplicable es la suma de todos los pesos (535), de modo que el porcentaje es 0.",
+                            "Sexo igual en los dos lados, incluso ausente en ambos: m = 1.",
+                            "Sexo distinto con uno de los lados en U: m = 0,85.",
+                            "Sexo distinto sin U de por medio (M contra F, o un sexo ausente contra M o F): se descarta igual que por especie."
+                        ]
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Criterios"
+                    },
+                    {
+                        "type": "p",
+                        "text": "Cada criterio k da un valor s_k entre 0 y 1, o ∅. Salvo que la tabla diga otra cosa, si el dato falta en los dos lados el criterio es ∅, y si falta en uno solo vale lo que indica la columna «Falta de un lado»."
+                    },
+                    {
+                        "type": "criteria"
+                    },
+                    {
+                        "type": "p",
+                        "text": "sim(a, b) es el parecido entre dos colores: sim = lineal(ΔE, 25), donde ΔE es la distancia CIE76 entre ambos en el espacio CIELAB. Para obtenerla, cada color #RRGGBB se divide por 255, se linealiza (c ≤ 0,04045 ? c/12,92 : ((c + 0,055)/1,055)^2,4), se lleva a XYZ con la matriz sRGB D65 y se normaliza por el blanco (0,95047; 1; 1,08883). Luego f(t) = t^(1/3) si t > 0,008856 y 7,787·t + 16/116 si no, y L* = 116·f(Y) − 16, a* = 500·(f(X) − f(Y)), b* = 200·(f(Y) − f(Z)). Un color que no se puede leer da sim = 0."
+                    },
+                    {
+                        "type": "formula",
+                        "text": "X = (0,4124564·r + 0,3575761·g + 0,1804375·b) / 0,95047\nY =  0,2126729·r + 0,7151522·g + 0,0721750·b\nZ = (0,0193339·r + 0,1191920·g + 0,9503041·b) / 1,08883\nΔE = √((L₁ − L₂)² + (a₁ − a₂)² + (b₁ − b₂)²)"
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Colores del pelaje"
+                    },
+                    {
+                        "type": "p",
+                        "text": "Cada lado tiene hasta tres colores en posiciones fijas (coat_color_1 a coat_color_3), con huecos posibles. Si ningún lado tiene colores el criterio es ∅; si solo uno no tiene, vale 0. Si no, se mezclan dos medidas:"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "Por posición, P: para cada posición i ocupada en los dos lados se suma w_i · sim(aᵢ, bᵢ), con w = (0,50; 0,30; 0,20), y se divide por la suma de esos w_i. Sin ninguna posición en común, P = 0.",
+                            "Emparejamiento libre, G: se quitan los huecos y se forman todos los pares (color de un lado, color del otro). Se ordenan por sim de mayor a menor (en caso de empate se conserva el orden en que se formaron, primero por color del primer lado y después del segundo) y se toman en ese orden los pares cuyos dos colores todavía no se usaron. G es la suma de sus sim dividida por la cantidad de colores del lado que tiene más, con tope 1."
+                        ]
+                    },
+                    {
+                        "type": "formula",
+                        "text": "s_coat_colors = min(1; 0,45·P + 0,55·G)"
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Etiquetas"
+                    },
+                    {
+                        "type": "p",
+                        "text": "Las etiquetas son rasgos cargados como texto corto (una mancha, una cicatriz, una conducta), cada una en una faceta. Solo cuentan las que los dos casos comparten: una etiqueta presente de un lado y no del otro se toma como algo que nadie anotó, no como una diferencia. Sin etiquetas compartidas el criterio es ∅."
+                    },
+                    {
+                        "type": "p",
+                        "text": "Cada etiqueta vale según su rareza en todo el catálogo de la plataforma: idf(t) = ln(1 + N/(1 + n_t)) / ln(1 + N), donde N es la cantidad de mascotas y n_t las que llevan esa etiqueta. Una etiqueta que nadie usó todavía vale 1. Para cada faceta f con etiquetas compartidas, E_f es la suma de sus idf:"
+                    },
+                    {
+                        "type": "formula",
+                        "text": "s_tags = 1 − Π_f (1 − techo_f · (1 − e^(−1,6·E_f)))"
+                    },
+                    {
+                        "type": "p",
+                        "text": "Las etiquetas tienen peso ganado: suman al peso aplicable solo lo que aportaron (40 · s_tags), así que pueden subir un par pero nunca bajarlo."
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Suma y porcentaje"
+                    },
+                    {
+                        "type": "formula",
+                        "text": "S   = m · Σ W_k · s_k                              (k con s_k ≠ ∅)\nW_a = Σ W_k  (k ≠ tags, s_k ≠ ∅)  +  40 · s_tags  (si s_tags ≠ ∅)\nW_a = 1 si la suma anterior es 0\n%   = trunc(100 · S / W_a)"
+                    },
+                    {
+                        "type": "p",
+                        "text": "El multiplicador m reduce S y no W_a: con un sexo en U, ni el par más parecido supera 85. physical es el mismo porcentaje calculado sin distancia, con distance_bonus = ∅."
+                    },
+                    {
+                        "type": "constants"
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Criterios que no se activan en Intercambio"
+                    },
+                    {
+                        "type": "p",
+                        "text": "breed_id y tags se describen completos pero nunca se activan con un caso recibido: MEIDAM-AR solo trae la raza como texto libre (el catálogo de razas está previsto) y no trae etiquetas. Contra un caso de otra plataforma son siempre ∅."
+                    }
+                ]
+            },
+            {
+                "key": "preseleccion",
+                "title": "B. Preselección",
+                "blocks": [
+                    {
+                        "type": "p",
+                        "text": "La preselección decide qué pares se puntúan. Es la que Misión Mascota usa entre sus propios casos y la referencia para un futuro mecanismo común. Empareja pérdidas con hallazgos y pérdidas con avistamientos, en los dos sentidos: cuando una pérdida se publica o cambia se buscan sus candidatos, y cuando se publica o cambia un hallazgo o avistamiento se buscan las pérdidas que lo alcanzan. Los dos casos deben estar activos y tener coordenadas."
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Radio que crece con el tiempo"
+                    },
+                    {
+                        "type": "p",
+                        "text": "Cada pérdida tiene un radio de búsqueda que crece de forma continua con el tiempo transcurrido desde lost_at hasta el momento t de la búsqueda, medido en meses con fracción: k son los meses calendario completos, A = lost_at + k meses y B = lost_at + (k + 1) meses, y la fracción es la parte del mes en curso ya transcurrida, en días con fracción. Si t es anterior a lost_at, el radio es R₀."
+                    },
+                    {
+                        "type": "formula",
+                        "text": "meses = k + (t − A) / (B − A)\nR(t)  = min(R_max; max(R₀; trunc((2·meses + 1) · R₀)))"
+                    },
+                    {
+                        "type": "p",
+                        "text": "Con los valores por defecto: 60 km en el momento de la pérdida, 180 km al cumplir un mes, 300 km al cumplir dos, hasta 1500 km. A los cinco días ya son unos 80 km."
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Desde la pérdida"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "Misma especie.",
+                            "Sexo del candidato igual al de la pérdida o U. Una pérdida en U, o sin sexo, solo encuentra candidatos en U.",
+                            "Fecha del candidato (found_at o seen_at) igual o posterior a lost_at − margen.",
+                            "Ubicación del candidato dentro del recuadro de ±R/111 grados de latitud y ±R/(111 · cos lat) de longitud alrededor de la pérdida. En este sentido no se verifica la distancia exacta: un candidato en una esquina del recuadro, hasta R·√2, se puntúa igual, con distance_bonus = 0."
+                        ]
+                    },
+                    {
+                        "type": "heading",
+                        "text": "Desde el hallazgo o avistamiento"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "Pérdidas de la misma especie, con lost_at igual o anterior a la fecha del hallazgo.",
+                            "Si el sexo del hallazgo no es U, la pérdida debe tener el mismo; una pérdida en U queda afuera. Un hallazgo sin sexo solo alcanza pérdidas sin sexo.",
+                            "Dentro del recuadro de R_max y, después, a una distancia δ ≤ R(t) de esa pérdida."
+                        ]
+                    },
+                    {
+                        "type": "p",
+                        "text": "δ es la distancia haversine entre las coordenadas de los dos casos, con radio terrestre de 6371 km. El par se puntúa con δ y con el R(t) de la pérdida, y se guarda con el porcentaje y la distancia truncada a kilómetros. Desde 0,8 · U_c pasa a revisión (alertas y comparación de fotos, fuera de este anexo); desde U_c se muestra como coincidencia."
+                    },
+                    {
+                        "type": "parameters"
+                    }
+                ]
+            },
+            {
+                "key": "busqueda",
+                "title": "C. Búsqueda entre plataformas",
+                "blocks": [
+                    {
+                        "type": "p",
+                        "text": "Así responde Misión Mascota a POST /search. Usa el mismo puntaje que la sección A y una preselección propia que, por ahora, se aparta de la sección B en lo siguiente:"
+                    },
+                    {
+                        "type": "list",
+                        "items": [
+                            "Candidatos: casos activos del tipo opuesto (para una pérdida, hallazgos y avistamientos; para un hallazgo o avistamiento, pérdidas), de la misma especie y compartidos con otras plataformas. El sexo no se preselecciona: lo resuelve el puntaje.",
+                            "Fechas: para una pérdida, candidatos con fecha igual o posterior a lost_at; para un hallazgo o avistamiento, pérdidas con lost_at igual o anterior a su fecha.",
+                            "Lugar: si el caso recibido trae lat y lng, candidatos dentro del recuadro de R₀ y con δ ≤ R₀, redondeada a 0,1 km antes de comparar. Si no las trae, candidatos de la misma provincia (location.state) y distance_bonus = ∅.",
+                            "Hasta 500 candidatos por tipo, los más cercanos en el tiempo al caso recibido.",
+                            "Criterios omitidos: si el caso recibido no informa un campo, el criterio que lo usa es ∅ en lugar de seguir su regla de dato ausente (date_of_birth → age, coat_color_1 → coat_colors, is_neutered → neutered, y size, eyes_color, coat_length, tail_length, collar, collar_color e idtag con su mismo nombre). Si el caso recibido lo informa y el propio no, rige la regla normal.",
+                            "R fijo: el puntaje usa R = R₀ para distance_bonus."
+                        ]
+                    },
+                    {
+                        "type": "formula",
+                        "text": "score = min(100; %)\ncorte: score ≥ 0,8 · U_c\norden: score + 10 · max(0; 1 − días/90) + 5 · max(0; 1 − δ/R₀)"
+                    },
+                    {
+                        "type": "p",
+                        "text": "días es la diferencia absoluta en días entre las fechas de los dos casos; sin δ, la parte por cercanía es 0. Los bonos solo ordenan: el score que se devuelve no los incluye. Vuelven hasta 20 candidatos, con breakdown.physical, breakdown.distance_km y breakdown.days_apart."
+                    }
+                ]
+            },
+            {
+                "key": "vectores",
+                "title": "D. Vectores de referencia",
+                "blocks": [
+                    {
+                        "type": "p",
+                        "text": "Cada vector es un par de documentos MEIDAM-AR (una pérdida a la izquierda, un hallazgo a la derecha) y el momento at en que se comparan (ISO 8601 con zona horaria; importa para el radio y para la edad), con los parámetros por defecto. expected indica si la preselección de la sección B toma el par y qué devuelve el puntaje: el valor de cada criterio (null es ∅), S, W_a, el porcentaje, physical, δ y R. Se generaron con el motor descrito, y Misión Mascota verifica en cada cambio que los sigue reproduciendo."
+                    },
+                    {
+                        "type": "vectors"
+                    }
+                ]
+            }
+        ],
+        "criteria": [
+            {
+                "key": "breed_id",
+                "weight": 120,
+                "fields": [
+                    "breed_id"
+                ],
+                "rule": "Igualdad exacta del identificador de raza en el catálogo de la plataforma: 1 o 0.",
+                "one_missing": "0",
+                "exchange": false
+            },
+            {
+                "key": "size",
+                "weight": 100,
+                "fields": [
+                    "size"
+                ],
+                "rule": "lineal(|a − b|, 2)",
+                "one_missing": "0",
+                "exchange": true
+            },
+            {
+                "key": "coat_colors",
+                "weight": 90,
+                "fields": [
+                    "coat_color_1",
+                    "coat_color_2",
+                    "coat_color_3"
+                ],
+                "rule": "Ver Colores del pelaje.",
+                "one_missing": "0 (ningún color de un lado)",
+                "exchange": true
+            },
+            {
+                "key": "distance_bonus",
+                "weight": 50,
+                "fields": [
+                    "location.lat",
+                    "location.lng"
+                ],
+                "rule": "1 si δ ≤ 0; 0 si δ ≥ R; si no, 1 − δ/R",
+                "one_missing": "no aplica (sin δ o sin R)",
+                "exchange": true
+            },
+            {
+                "key": "tags",
+                "weight": 40,
+                "fields": [
+                    "etiquetas"
+                ],
+                "rule": "Ver Etiquetas. Peso ganado.",
+                "one_missing": "no aplica (ninguna compartida)",
+                "exchange": false
+            },
+            {
+                "key": "collar_color",
+                "weight": 30,
+                "fields": [
+                    "collar_color"
+                ],
+                "rule": "sim(a, b)",
+                "one_missing": "0",
+                "exchange": true
+            },
+            {
+                "key": "tail_length",
+                "weight": 25,
+                "fields": [
+                    "tail_length"
+                ],
+                "rule": "lineal(|a − b|, 2)",
+                "one_missing": "0",
+                "exchange": true
+            },
+            {
+                "key": "collar",
+                "weight": 20,
+                "fields": [
+                    "collar"
+                ],
+                "rule": "iguales 1; uno es U 0,5; distintos 0",
+                "one_missing": "0, o 0,5 si el otro es U",
+                "exchange": true
+            },
+            {
+                "key": "idtag",
+                "weight": 20,
+                "fields": [
+                    "idtag"
+                ],
+                "rule": "Y y Y 1; N y N o U y U 0,5; uno es U 0,5; Y y N 0",
+                "one_missing": "0,5",
+                "exchange": true
+            },
+            {
+                "key": "coat_length",
+                "weight": 15,
+                "fields": [
+                    "coat_length"
+                ],
+                "rule": "1 − |a − b| / max(a, b); 0 si los dos son 0",
+                "one_missing": "0",
+                "exchange": true
+            },
+            {
+                "key": "neutered",
+                "weight": 10,
+                "fields": [
+                    "is_neutered"
+                ],
+                "rule": "ausente cuenta como U; iguales 1; uno es U 0,5; Y y N 0",
+                "one_missing": "1 si el otro es U; si no, 0,5",
+                "exchange": true
+            },
+            {
+                "key": "eyes_color",
+                "weight": 10,
+                "fields": [
+                    "eyes_color"
+                ],
+                "rule": "sim(a, b)",
+                "one_missing": "0",
+                "exchange": true
+            },
+            {
+                "key": "age",
+                "weight": 5,
+                "fields": [
+                    "date_of_birth"
+                ],
+                "rule": "lineal(|a − b|, 6), con a y b en años cumplidos al momento de comparar",
+                "one_missing": "0",
+                "exchange": true
+            }
+        ],
+        "constants": [
+            {
+                "name": "Suma de pesos",
+                "value": "535",
+                "text": "Peso aplicable cuando la especie o el sexo descartan el par."
+            },
+            {
+                "name": "Multiplicador por sexo U",
+                "value": "0,85",
+                "text": "Si un lado es U y el otro no."
+            },
+            {
+                "name": "Umbral de color",
+                "value": "25",
+                "text": "Distancia ΔE*ab a partir de la cual dos colores no se parecen nada."
+            },
+            {
+                "name": "Pesos por posición",
+                "value": "0,50 · 0,30 · 0,20",
+                "text": "Color principal, secundario y terciario."
+            },
+            {
+                "name": "Énfasis por posición",
+                "value": "0,45",
+                "text": "Parte por posición en la mezcla de colores; el resto (0,55) es el emparejamiento libre."
+            },
+            {
+                "name": "Saturación de etiquetas",
+                "value": "1,6",
+                "text": "Con E_f = 1 la faceta llega a 0,80 de su techo; con E_f = 2, a 0,96."
+            },
+            {
+                "name": "Techo por faceta",
+                "value": "marca 1,00 · accesorio 0,36 · salud 0,27 · conducta 0,18",
+                "text": "Una etiqueta sin faceta conocida cuenta como marca."
+            },
+            {
+                "name": "Radio terrestre",
+                "value": "6371 km",
+                "text": "Para la distancia haversine."
+            },
+            {
+                "name": "Kilómetros por grado de latitud",
+                "value": "111",
+                "text": "Para el recuadro de preselección."
+            }
+        ],
+        "parameters": [
+            {
+                "name": "R₀",
+                "label": "Radio base",
+                "default": "60 km",
+                "text": "Radio de búsqueda de una pérdida en el momento en que se pierde, y radio fijo de la búsqueda entre plataformas."
+            },
+            {
+                "name": "R_max",
+                "label": "Radio máximo",
+                "default": "1500 km",
+                "text": "Tope del radio que crece con el tiempo."
+            },
+            {
+                "name": "U_c",
+                "label": "Umbral de coincidencia",
+                "default": "80",
+                "text": "Porcentaje desde el cual un par se muestra como coincidencia. Desde 0,8 · U_c el par pasa a revisión."
+            },
+            {
+                "name": "margen",
+                "label": "Margen de fechas",
+                "default": "0 días",
+                "text": "Días antes de la pérdida que se aceptan en un barrido periódico. Al publicar o editar un caso es 0."
+            }
+        ],
+        "vectors": [
+            {
+                "key": "identicos",
+                "title": "Mismo animal",
+                "text": "Las dos descripciones coinciden en todo. La chapita N contra N vale 0,5: el motor no premia la ausencia compartida.",
+                "at": "2026-11-20T12:00:00-03:00",
+                "left": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "lost_pet": {
+                        "status": "A",
+                        "lost_at": "2026-11-15",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.727,
+                            "lng": -58.395
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "P-1",
+                            "url": "https://ejemplo.org/casos/P-1"
+                        }
+                    }
+                },
+                "right": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2026-11-17",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.733,
+                            "lng": -58.352
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "H-1",
+                            "url": "https://ejemplo.org/casos/H-1"
+                        }
+                    }
+                },
+                "expected": {
+                    "preselected": true,
+                    "excluded_by": null,
+                    "criteria": {
+                        "breed_id": null,
+                        "size": 1,
+                        "age": 1,
+                        "coat_colors": 1,
+                        "eyes_color": 1,
+                        "coat_length": 1,
+                        "tail_length": null,
+                        "neutered": 1,
+                        "collar": 1,
+                        "collar_color": 1,
+                        "idtag": 0.5,
+                        "tags": null,
+                        "distance_bonus": 0.9514
+                    },
+                    "score": 337.5696,
+                    "applicable_weight": 350,
+                    "percentage": 96,
+                    "physical": 96,
+                    "distance_km": 4,
+                    "radius_km": 82
+                }
+            },
+            {
+                "key": "sexo-indeterminado",
+                "title": "Sexo sin determinar de un lado",
+                "text": "Igual al anterior, pero quien lo encontró no pudo establecer el sexo. El multiplicador 0,85 baja el puntaje y no el peso aplicable.",
+                "at": "2026-11-20T12:00:00-03:00",
+                "left": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "lost_pet": {
+                        "status": "A",
+                        "lost_at": "2026-11-15",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.727,
+                            "lng": -58.395
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "P-1",
+                            "url": "https://ejemplo.org/casos/P-1"
+                        }
+                    }
+                },
+                "right": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "U",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2026-11-17",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.733,
+                            "lng": -58.352
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "H-1",
+                            "url": "https://ejemplo.org/casos/H-1"
+                        }
+                    }
+                },
+                "expected": {
+                    "preselected": true,
+                    "excluded_by": null,
+                    "criteria": {
+                        "breed_id": null,
+                        "size": 1,
+                        "age": 1,
+                        "coat_colors": 1,
+                        "eyes_color": 1,
+                        "coat_length": 1,
+                        "tail_length": null,
+                        "neutered": 1,
+                        "collar": 1,
+                        "collar_color": 1,
+                        "idtag": 0.5,
+                        "tags": null,
+                        "distance_bonus": 0.9514
+                    },
+                    "score": 286.9342,
+                    "applicable_weight": 350,
+                    "percentage": 81,
+                    "physical": 82,
+                    "distance_km": 4,
+                    "radius_km": 82
+                }
+            },
+            {
+                "key": "datos-faltantes",
+                "title": "Datos que faltan de un lado",
+                "text": "El hallazgo no informa ojos, color de collar, castración, nacimiento ni segundo color. Cada criterio sigue su propia regla para el dato ausente.",
+                "at": "2026-11-20T12:00:00-03:00",
+                "left": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "lost_pet": {
+                        "status": "A",
+                        "lost_at": "2026-11-15",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.727,
+                            "lng": -58.395
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "P-1",
+                            "url": "https://ejemplo.org/casos/P-1"
+                        }
+                    }
+                },
+                "right": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "collar": "Y",
+                        "idtag": "N"
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2026-11-17",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.733,
+                            "lng": -58.352
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "H-1",
+                            "url": "https://ejemplo.org/casos/H-1"
+                        }
+                    }
+                },
+                "expected": {
+                    "preselected": true,
+                    "excluded_by": null,
+                    "criteria": {
+                        "breed_id": null,
+                        "size": 1,
+                        "age": 0,
+                        "coat_colors": 0.725,
+                        "eyes_color": 0,
+                        "coat_length": 1,
+                        "tail_length": null,
+                        "neutered": 0.5,
+                        "collar": 1,
+                        "collar_color": 0,
+                        "idtag": 0.5,
+                        "tags": null,
+                        "distance_bonus": 0.9514
+                    },
+                    "score": 262.8196,
+                    "applicable_weight": 350,
+                    "percentage": 75,
+                    "physical": 71,
+                    "distance_km": 4,
+                    "radius_km": 82
+                }
+            },
+            {
+                "key": "colores-en-otro-orden",
+                "title": "Colores en otro orden",
+                "text": "Los mismos dos colores en posiciones invertidas, más un tercero. La parte por posición casi no suma; el emparejamiento libre sí.",
+                "at": "2026-11-20T12:00:00-03:00",
+                "left": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "lost_pet": {
+                        "status": "A",
+                        "lost_at": "2026-11-15",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.727,
+                            "lng": -58.395
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "P-1",
+                            "url": "https://ejemplo.org/casos/P-1"
+                        }
+                    }
+                },
+                "right": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#FFFFFF",
+                        "coat_color_2": "#654321",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N",
+                        "coat_color_3": "#000000"
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2026-11-17",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.733,
+                            "lng": -58.352
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "H-1",
+                            "url": "https://ejemplo.org/casos/H-1"
+                        }
+                    }
+                },
+                "expected": {
+                    "preselected": true,
+                    "excluded_by": null,
+                    "criteria": {
+                        "breed_id": null,
+                        "size": 1,
+                        "age": 1,
+                        "coat_colors": 0.3667,
+                        "eyes_color": 1,
+                        "coat_length": 1,
+                        "tail_length": null,
+                        "neutered": 1,
+                        "collar": 1,
+                        "collar_color": 1,
+                        "idtag": 0.5,
+                        "tags": null,
+                        "distance_bonus": 0.9514
+                    },
+                    "score": 280.5696,
+                    "applicable_weight": 350,
+                    "percentage": 80,
+                    "physical": 77,
+                    "distance_km": 4,
+                    "radius_km": 82
+                }
+            },
+            {
+                "key": "radio-ampliado",
+                "title": "Radio ampliado por el tiempo",
+                "text": "Dos meses y cinco días después de la pérdida el radio pasó de 60 a 321 km: un hallazgo a unos 120 km entra en la preselección, y el criterio de distancia aporta 0,63 de su peso en lugar de casi 1.",
+                "at": "2027-01-20T12:00:00-03:00",
+                "left": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "lost_pet": {
+                        "status": "A",
+                        "lost_at": "2026-11-15",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.727,
+                            "lng": -58.395
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "P-1",
+                            "url": "https://ejemplo.org/casos/P-1"
+                        }
+                    }
+                },
+                "right": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2027-01-10",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -33.646,
+                            "lng": -58.395
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "H-1",
+                            "url": "https://ejemplo.org/casos/H-1"
+                        }
+                    }
+                },
+                "expected": {
+                    "preselected": true,
+                    "excluded_by": null,
+                    "criteria": {
+                        "breed_id": null,
+                        "size": 1,
+                        "age": 1,
+                        "coat_colors": 1,
+                        "eyes_color": 1,
+                        "coat_length": 1,
+                        "tail_length": null,
+                        "neutered": 1,
+                        "collar": 1,
+                        "collar_color": 1,
+                        "idtag": 0.5,
+                        "tags": null,
+                        "distance_bonus": 0.6255
+                    },
+                    "score": 321.277,
+                    "applicable_weight": 350,
+                    "percentage": 91,
+                    "physical": 96,
+                    "distance_km": 120.2,
+                    "radius_km": 321
+                }
+            },
+            {
+                "key": "fecha-anterior",
+                "title": "Hallazgo anterior a la pérdida",
+                "text": "El motor lo puntuaría alto, pero la preselección lo descarta: nadie encuentra un animal antes de que se pierda.",
+                "at": "2026-11-20T12:00:00-03:00",
+                "left": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "lost_pet": {
+                        "status": "A",
+                        "lost_at": "2026-11-15",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.727,
+                            "lng": -58.395
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "P-1",
+                            "url": "https://ejemplo.org/casos/P-1"
+                        }
+                    }
+                },
+                "right": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2026-11-10",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.733,
+                            "lng": -58.352
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "H-1",
+                            "url": "https://ejemplo.org/casos/H-1"
+                        }
+                    }
+                },
+                "expected": {
+                    "preselected": false,
+                    "excluded_by": "fecha",
+                    "criteria": {
+                        "breed_id": null,
+                        "size": 1,
+                        "age": 1,
+                        "coat_colors": 1,
+                        "eyes_color": 1,
+                        "coat_length": 1,
+                        "tail_length": null,
+                        "neutered": 1,
+                        "collar": 1,
+                        "collar_color": 1,
+                        "idtag": 0.5,
+                        "tags": null,
+                        "distance_bonus": 0.9514
+                    },
+                    "score": 337.5696,
+                    "applicable_weight": 350,
+                    "percentage": 96,
+                    "physical": 96,
+                    "distance_km": 4,
+                    "radius_km": 82
+                }
+            },
+            {
+                "key": "sexo-opuesto",
+                "title": "Sexo opuesto",
+                "text": "Macho contra hembra: la preselección lo descarta y el motor devuelve 0 sin evaluar criterios.",
+                "at": "2026-11-20T12:00:00-03:00",
+                "left": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "M",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "lost_pet": {
+                        "status": "A",
+                        "lost_at": "2026-11-15",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.727,
+                            "lng": -58.395
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "P-1",
+                            "url": "https://ejemplo.org/casos/P-1"
+                        }
+                    }
+                },
+                "right": {
+                    "meidam_version": "0.3.0",
+                    "pet": {
+                        "species": "D",
+                        "gender": "F",
+                        "date_of_birth": "2021-03-01",
+                        "is_neutered": "Y",
+                        "size": 3,
+                        "coat_length": 1,
+                        "coat_color_1": "#654321",
+                        "coat_color_2": "#FFFFFF",
+                        "eyes_color": "#5A3C28",
+                        "collar": "Y",
+                        "collar_color": "#FF0000",
+                        "idtag": "N"
+                    },
+                    "found_pet": {
+                        "status": "A",
+                        "found_at": "2026-11-17",
+                        "location": {
+                            "country": "AR",
+                            "state": "Buenos Aires",
+                            "lat": -34.733,
+                            "lng": -58.352
+                        },
+                        "origin": {
+                            "publisher": "ejemplo.org",
+                            "id": "H-1",
+                            "url": "https://ejemplo.org/casos/H-1"
+                        }
+                    }
+                },
+                "expected": {
+                    "preselected": false,
+                    "excluded_by": "sexo",
+                    "criteria": {},
+                    "score": 0,
+                    "applicable_weight": 535,
+                    "percentage": 0,
+                    "physical": 0,
+                    "distance_km": 4,
+                    "radius_km": 82
+                }
+            }
+        ]
+    },
+    "planned": [
+        "Emparejamiento común: que las plataformas preseleccionen y puntúen los pares de la misma manera, tomando como referencia la preselección y el puntaje del anexo Comparación de casos."
+    ],
+    "changelog": [
+        {
+            "version": "0.3.0",
+            "date": "2026-12-01",
+            "text": "Publicación de casos encontrados (opcional): POST /cases, GET y DELETE /cases/inbound/{id}, permiso cases:write, capabilities en el descubrimiento y el error rejected-case."
+        },
+        {
+            "version": "0.2.0",
+            "date": "2026-11-30",
+            "text": "Anexo Comparación de casos (informativo) y campo engine en los resultados de búsqueda."
+        },
+        {
+            "version": "0.1.0",
+            "date": "2026-11-20",
+            "text": "Borrador inicial: descubrimiento, casos, cambios, fotos, búsqueda y coincidencias."
+        }
+    ]
+}
