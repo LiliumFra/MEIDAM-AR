@@ -2,9 +2,9 @@
     "acronym": "MEIDAM-AR Intercambio",
     "title": "Protocolo de intercambio de casos entre plataformas de MEIDAM-AR",
     "publisher": "Misión Mascota",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "status": "draft",
-    "released_at": "2026-12-01",
+    "released_at": "2026-12-20",
     "license": {
         "name": "CC BY 4.0",
         "url": "https://creativecommons.org/licenses/by/4.0/deed.es"
@@ -142,6 +142,12 @@
                 "type": "array",
                 "label": "Permisos opcionales que atiende",
                 "notes": "Por ejemplo [\"cases:write\"]. Sin el campo, solo atiende los obligatorios."
+            },
+            {
+                "name": "directory_url",
+                "type": "string",
+                "label": "Directorio de plataformas (opcional)",
+                "notes": "Desde 0.4.0. URL HTTPS en el mismo origen que este archivo, por ejemplo https://misionmascota.org/.well-known/meidam-directory.json. Sin el campo, la plataforma no publica directorio."
             }
         ],
         "example": {
@@ -149,7 +155,8 @@
             "name": "Misión Mascota",
             "base_url": "https://misionmascota.org/meidam/v1",
             "protocol_versions": [
-                "0.3.0"
+                "0.3.0",
+                "0.4.0"
             ],
             "meidam_versions": [
                 "0.3.0"
@@ -166,8 +173,60 @@
             },
             "capabilities": [
                 "cases:write"
-            ]
+            ],
+            "directory_url": "https://misionmascota.org/.well-known/meidam-directory.json"
         }
+    },
+    "directory": {
+        "path": "/.well-known/meidam-directory.json",
+        "description": "Optativo. Una plataforma puede publicar, sin autenticación, la lista corta de otras plataformas que conoce y que aceptaron figurar en ella. Sirve para encontrar plataformas, no para confiar en ellas: figurar no garantiza disponibilidad, compatibilidad ni autorización. Se anuncia con directory_url en el descubrimiento.",
+        "fields": [
+            {
+                "name": "directory_version",
+                "type": "string",
+                "required": true,
+                "label": "Versión del formato del directorio",
+                "notes": "\"1\" en esta versión del protocolo."
+            },
+            {
+                "name": "publisher",
+                "type": "string",
+                "required": true,
+                "label": "Dominio de quien publica el directorio",
+                "notes": "Coincide con el publisher de su descubrimiento."
+            },
+            {
+                "name": "updated_at",
+                "type": "string",
+                "required": true,
+                "label": "Último cambio de la lista",
+                "notes": "ISO 8601 con zona horaria."
+            },
+            {
+                "name": "publishers",
+                "type": "array",
+                "required": true,
+                "label": "Dominios de las plataformas listadas",
+                "notes": "Nombres de host públicos en minúsculas, sin esquema, puerto ni ruta. Nunca claves, correos, permisos ni datos de casos."
+            }
+        ],
+        "example": {
+            "directory_version": "1",
+            "publisher": "misionmascota.org",
+            "updated_at": "2026-12-20T10:00:00-03:00",
+            "publishers": [
+                "plataforma-a.example",
+                "plataforma-b.example"
+            ]
+        },
+        "rules": [
+            "Descubrir, verificar y autorizar son pasos distintos. Una plataforma encontrada en un directorio no recibe por eso claves, permisos ni casos.",
+            "Para verificar un dominio listado se pide solo su /.well-known/meidam.json, por HTTPS, sin credenciales, sin seguir redirecciones a otro origen y con límites de tamaño, tiempo y cantidad.",
+            "La identidad la declara el descubrimiento remoto, no el directorio: su publisher coincide con el dominio que lo sirve. Si no coincide, la entrada se descarta.",
+            "Hay compatibilidad cuando ambas plataformas comparten al menos una versión del protocolo y una de MEIDAM-AR.",
+            "Los directorios no se recorren en forma recursiva: el directorio de una plataforma descubierta no se consulta por el solo hecho de haberla descubierto.",
+            "Que un dominio salga de un directorio no retira sus casos ni autoriza a redistribuirlos."
+        ]
     },
     "endpoints": [
         {
@@ -946,6 +1005,10 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "directory_url": {
+                    "type": "string",
+                    "format": "uri"
                 }
             }
         },
@@ -1019,6 +1082,37 @@
                 "updated_at": {
                     "type": "string",
                     "format": "date-time"
+                }
+            }
+        },
+        "Directory": {
+            "type": "object",
+            "required": [
+                "directory_version",
+                "publisher",
+                "updated_at",
+                "publishers"
+            ],
+            "properties": {
+                "directory_version": {
+                    "type": "string",
+                    "const": "1"
+                },
+                "publisher": {
+                    "type": "string",
+                    "format": "hostname"
+                },
+                "updated_at": {
+                    "type": "string",
+                    "format": "date-time"
+                },
+                "publishers": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string",
+                        "format": "hostname"
+                    }
                 }
             }
         }
@@ -1103,7 +1197,8 @@
         "Rechazar búsquedas sin origin y devolver como máximo 20 candidatos por búsqueda.",
         "Proponer coincidencias solo después de una revisión humana.",
         "Publicar casos en otra plataforma (cases:write) solo con el consentimiento de quien los publicó en origen, y retirarlos con DELETE /cases/inbound/{id} dentro de las 24 horas en que lo pida o en que el caso deje de compartirse.",
-        "Quien recibe casos por cases:write muestra su fuente con un enlace a origin.url, no ofrece un contacto propio para ellos y no los vuelve a compartir con terceros."
+        "Quien recibe casos por cases:write muestra su fuente con un enlace a origin.url, no ofrece un contacto propio para ellos y no los vuelve a compartir con terceros.",
+        "Listar en el directorio solo plataformas que aceptaron figurar en él, y sacarlas cuando lo pidan."
     ],
     "comparison": {
         "engine": "misionmascota-petcompare/14",
@@ -2181,6 +2276,11 @@
         "Emparejamiento común: que las plataformas preseleccionen y puntúen los pares de la misma manera, tomando como referencia la preselección y el puntaje del anexo Comparación de casos."
     ],
     "changelog": [
+        {
+            "version": "0.4.0",
+            "date": "2026-12-20",
+            "text": "Directorio de plataformas (opcional): /.well-known/meidam-directory.json y directory_url en el descubrimiento."
+        },
         {
             "version": "0.3.0",
             "date": "2026-12-01",

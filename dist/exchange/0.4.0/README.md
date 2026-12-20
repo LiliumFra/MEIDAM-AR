@@ -1,15 +1,15 @@
-# MEIDAM-AR Intercambio 0.3.0
+# MEIDAM-AR Intercambio 0.4.0
 
 Protocolo de intercambio de casos entre plataformas de MEIDAM-AR.
 
-- Versión: 0.3.0
+- Versión: 0.4.0
 - Estado: Borrador
-- Fecha de publicación: 2026-12-01
+- Fecha de publicación: 2026-12-20
 - Editor: Misión Mascota
 - Licencia: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es)
 - Datos: [MEIDAM-AR 0.3.0](https://misionmascota.org/desarrolladores/estandar/0.3.0)
 - Ruta base: `/meidam/v1`
-- OpenAPI 3.1: <https://misionmascota.org/desarrolladores/intercambio/0.3.0/openapi.json>
+- OpenAPI 3.1: <https://misionmascota.org/desarrolladores/intercambio/0.4.0/openapi.json>
 
 ## Propósito
 
@@ -59,6 +59,7 @@ Cada plataforma publica, sin autenticación, quién es y dónde atiende. El domi
 | `contact_email` **requerido** | string | Correo del equipo técnico |
 | `limits` | object | Límites por clave. per_minute, per_day y searches_per_day; con cases:write, también pushes_per_minute y pushes_per_day. |
 | `capabilities` | array | Permisos opcionales que atiende. Por ejemplo ["cases:write"]. Sin el campo, solo atiende los obligatorios. |
+| `directory_url` | string | Directorio de plataformas (opcional). Desde 0.4.0. URL HTTPS en el mismo origen que este archivo, por ejemplo https://misionmascota.org/.well-known/meidam-directory.json. Sin el campo, la plataforma no publica directorio. |
 
 ```json
 {
@@ -66,7 +67,8 @@ Cada plataforma publica, sin autenticación, quién es y dónde atiende. El domi
     "name": "Misión Mascota",
     "base_url": "https://misionmascota.org/meidam/v1",
     "protocol_versions": [
-        "0.3.0"
+        "0.3.0",
+        "0.4.0"
     ],
     "meidam_versions": [
         "0.3.0"
@@ -83,9 +85,40 @@ Cada plataforma publica, sin autenticación, quién es y dónde atiende. El domi
     },
     "capabilities": [
         "cases:write"
+    ],
+    "directory_url": "https://misionmascota.org/.well-known/meidam-directory.json"
+}
+```
+
+## Directorio de plataformas: `GET /.well-known/meidam-directory.json`
+
+Optativo. Una plataforma puede publicar, sin autenticación, la lista corta de otras plataformas que conoce y que aceptaron figurar en ella. Sirve para encontrar plataformas, no para confiar en ellas: figurar no garantiza disponibilidad, compatibilidad ni autorización. Se anuncia con directory_url en el descubrimiento.
+
+| Campo | Tipo | Descripción |
+| --- | --- | --- |
+| `directory_version` **requerido** | string | Versión del formato del directorio. "1" en esta versión del protocolo. |
+| `publisher` **requerido** | string | Dominio de quien publica el directorio. Coincide con el publisher de su descubrimiento. |
+| `updated_at` **requerido** | string | Último cambio de la lista. ISO 8601 con zona horaria. |
+| `publishers` **requerido** | array | Dominios de las plataformas listadas. Nombres de host públicos en minúsculas, sin esquema, puerto ni ruta. Nunca claves, correos, permisos ni datos de casos. |
+
+```json
+{
+    "directory_version": "1",
+    "publisher": "misionmascota.org",
+    "updated_at": "2026-12-20T10:00:00-03:00",
+    "publishers": [
+        "plataforma-a.example",
+        "plataforma-b.example"
     ]
 }
 ```
+
+- Descubrir, verificar y autorizar son pasos distintos. Una plataforma encontrada en un directorio no recibe por eso claves, permisos ni casos.
+- Para verificar un dominio listado se pide solo su /.well-known/meidam.json, por HTTPS, sin credenciales, sin seguir redirecciones a otro origen y con límites de tamaño, tiempo y cantidad.
+- La identidad la declara el descubrimiento remoto, no el directorio: su publisher coincide con el dominio que lo sirve. Si no coincide, la entrada se descarta.
+- Hay compatibilidad cuando ambas plataformas comparten al menos una versión del protocolo y una de MEIDAM-AR.
+- Los directorios no se recorren en forma recursiva: el directorio de una plataforma descubierta no se consulta por el solo hecho de haberla descubierto.
+- Que un dominio salga de un directorio no retira sus casos ni autoriza a redistribuirlos.
 
 ## `GET /meidam/v1/cases` · Listar casos
 
@@ -697,6 +730,7 @@ Errores: `unauthenticated`, `forbidden`, `not-found`, `rate-limited`.
 - Proponer coincidencias solo después de una revisión humana.
 - Publicar casos en otra plataforma (cases:write) solo con el consentimiento de quien los publicó en origen, y retirarlos con DELETE /cases/inbound/{id} dentro de las 24 horas en que lo pida o en que el caso deje de compartirse.
 - Quien recibe casos por cases:write muestra su fuente con un enlace a origin.url, no ofrece un contacto propio para ellos y no los vuelve a compartir con terceros.
+- Listar en el directorio solo plataformas que aceptaron figurar en él, y sacarlas cuando lo pidan.
 
 ## Anexo: Comparación de casos
 
@@ -1567,6 +1601,7 @@ Momento: `2026-11-20T12:00:00-03:00`.
 
 ## Historial de versiones
 
+- **0.4.0** (2026-12-20): Directorio de plataformas (opcional): /.well-known/meidam-directory.json y directory_url en el descubrimiento.
 - **0.3.0** (2026-12-01): Publicación de casos encontrados (opcional): POST /cases, GET y DELETE /cases/inbound/{id}, permiso cases:write, capabilities en el descubrimiento y el error rejected-case.
 - **0.2.0** (2026-11-30): Anexo Comparación de casos (informativo) y campo engine en los resultados de búsqueda.
 - **0.1.0** (2026-11-20): Borrador inicial: descubrimiento, casos, cambios, fotos, búsqueda y coincidencias.

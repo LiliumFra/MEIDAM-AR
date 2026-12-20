@@ -3,7 +3,7 @@
     "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
     "info": {
         "title": "MEIDAM-AR Intercambio",
-        "version": "0.3.0",
+        "version": "0.4.0",
         "summary": "Protocolo de intercambio de casos entre plataformas de MEIDAM-AR",
         "description": "MEIDAM-AR Intercambio define cómo dos plataformas de búsqueda de mascotas comparten casos de pérdida, hallazgo y avistamiento descritos con MEIDAM-AR. Toda plataforma que lo implementa expone los mismos puntos de acceso, de modo que el intercambio funciona en ambos sentidos.\n\nEl flujo central es la búsqueda: una plataforma envía uno de sus casos, la otra lo compara con los suyos y devuelve solo los candidatos que vale la pena revisar. Con esos candidatos, quien preguntó descarga fotos, compara imágenes y decide si sigue el caso.\n\nLos datos de contacto nunca viajan por este protocolo. Quien reconoce a una mascota sigue origin.url y se comunica en la plataforma de origen.\n\nEsta versión es un borrador: puede cambiar antes de la versión 1.0.0.\n\nDesde 0.3.0, una plataforma puede además publicar sus casos de mascotas encontradas en otra que lo acepte (permiso opcional cases:write). La copia muestra su fuente y deriva todo contacto a origin.url.",
         "license": {
@@ -56,7 +56,8 @@
                                     "name": "Misión Mascota",
                                     "base_url": "https://misionmascota.org/meidam/v1",
                                     "protocol_versions": [
-                                        "0.3.0"
+                                        "0.3.0",
+                                        "0.4.0"
                                     ],
                                     "meidam_versions": [
                                         "0.3.0"
@@ -73,10 +74,53 @@
                                     },
                                     "capabilities": [
                                         "cases:write"
+                                    ],
+                                    "directory_url": "https://misionmascota.org/.well-known/meidam-directory.json"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/.well-known/meidam-directory.json": {
+            "servers": [
+                {
+                    "url": "https://{host}",
+                    "variables": {
+                        "host": {
+                            "default": "misionmascota.org"
+                        }
+                    }
+                }
+            ],
+            "get": {
+                "operationId": "directory",
+                "summary": "Directorio de plataformas",
+                "description": "Optativo. Una plataforma puede publicar, sin autenticación, la lista corta de otras plataformas que conoce y que aceptaron figurar en ella. Sirve para encontrar plataformas, no para confiar en ellas: figurar no garantiza disponibilidad, compatibilidad ni autorización. Se anuncia con directory_url en el descubrimiento.",
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "Directorio de plataformas",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Directory"
+                                },
+                                "example": {
+                                    "directory_version": "1",
+                                    "publisher": "misionmascota.org",
+                                    "updated_at": "2026-12-20T10:00:00-03:00",
+                                    "publishers": [
+                                        "plataforma-a.example",
+                                        "plataforma-b.example"
                                     ]
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "description": "La plataforma no publica directorio."
                     }
                 }
             }
@@ -1564,6 +1608,10 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "directory_url": {
+                        "type": "string",
+                        "format": "uri"
                     }
                 }
             },
@@ -1637,6 +1685,37 @@
                     "updated_at": {
                         "type": "string",
                         "format": "date-time"
+                    }
+                }
+            },
+            "Directory": {
+                "type": "object",
+                "required": [
+                    "directory_version",
+                    "publisher",
+                    "updated_at",
+                    "publishers"
+                ],
+                "properties": {
+                    "directory_version": {
+                        "type": "string",
+                        "const": "1"
+                    },
+                    "publisher": {
+                        "type": "string",
+                        "format": "hostname"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "publishers": {
+                        "type": "array",
+                        "uniqueItems": true,
+                        "items": {
+                            "type": "string",
+                            "format": "hostname"
+                        }
                     }
                 }
             }

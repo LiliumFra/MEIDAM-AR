@@ -13,6 +13,7 @@ MEIDAM-AR define un lenguaje formal y uniforme para describir mascotas y sus cas
 | MEIDAM-AR (datos) | 0.3.0 | [dist/standard/0.3.0](dist/standard/0.3.0/README.md) | [pet.schema.json](dist/standard/0.3.0/pet.schema.json) |
 | MEIDAM-AR (datos) | 0.2.0 | [dist/standard/0.2.0](dist/standard/0.2.0/README.md) | [pet.schema.json](dist/standard/0.2.0/pet.schema.json) |
 | MEIDAM-AR (datos) | 0.1.0 | [dist/standard/0.1.0](dist/standard/0.1.0/README.md) | [pet.schema.json](dist/standard/0.1.0/pet.schema.json) |
+| MEIDAM-AR Intercambio | 0.4.0 | [dist/exchange/0.4.0](dist/exchange/0.4.0/README.md) | [openapi.json](dist/exchange/0.4.0/openapi.json) |
 | MEIDAM-AR Intercambio | 0.3.0 | [dist/exchange/0.3.0](dist/exchange/0.3.0/README.md) | [openapi.json](dist/exchange/0.3.0/openapi.json) |
 | MEIDAM-AR Intercambio | 0.2.0 | [dist/exchange/0.2.0](dist/exchange/0.2.0/README.md) | [openapi.json](dist/exchange/0.2.0/openapi.json) |
 | MEIDAM-AR Intercambio | 0.1.0 | [dist/exchange/0.1.0](dist/exchange/0.1.0/README.md) | [openapi.json](dist/exchange/0.1.0/openapi.json) |
