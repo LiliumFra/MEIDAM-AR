@@ -147,7 +147,7 @@
                 "name": "directory_url",
                 "type": "string",
                 "label": "Directorio de plataformas (opcional)",
-                "notes": "Desde 0.4.0. URL HTTPS en el mismo origen que este archivo, por ejemplo https://misionmascota.org/.well-known/meidam-directory.json. Sin el campo, la plataforma no publica directorio."
+                "notes": "Desde 0.4.0. URL HTTPS absoluta, sin credenciales ni fragmento, en el mismo origen (esquema, host y puerto efectivo) que este archivo. Por ejemplo https://misionmascota.org/.well-known/meidam-directory.json. Sin el campo, la plataforma no publica directorio."
             }
         ],
         "example": {
@@ -193,21 +193,21 @@
                 "type": "string",
                 "required": true,
                 "label": "Dominio de quien publica el directorio",
-                "notes": "Coincide con el publisher de su descubrimiento."
+                "notes": "Coincide con el publisher de su descubrimiento, en la forma canónica de host indicada para publishers."
             },
             {
                 "name": "updated_at",
                 "type": "string",
                 "required": true,
                 "label": "Último cambio de la lista",
-                "notes": "ISO 8601 con zona horaria."
+                "notes": "ISO 8601 con zona horaria. Es la fecha del cambio de la lista, no el vencimiento de la caché ni la fecha en que un consumidor la verificó."
             },
             {
                 "name": "publishers",
                 "type": "array",
                 "required": true,
                 "label": "Dominios de las plataformas listadas",
-                "notes": "Nombres de host públicos en minúsculas, sin esquema, puerto ni ruta. Nunca claves, correos, permisos ni datos de casos."
+                "notes": "Nombres de host públicos, en minúsculas ASCII (A-label para dominios internacionalizados), con etiquetas separadas por puntos, sin punto final, esquema, puerto, ruta ni dirección IP literal. Lista sin duplicados. Nunca claves, correos, permisos ni datos de casos."
             }
         ],
         "example": {
@@ -225,7 +225,14 @@
             "La identidad la declara el descubrimiento remoto, no el directorio: su publisher coincide con el dominio que lo sirve. Si no coincide, la entrada se descarta.",
             "Hay compatibilidad cuando ambas plataformas comparten al menos una versión del protocolo y una de MEIDAM-AR.",
             "Los directorios no se recorren en forma recursiva: el directorio de una plataforma descubierta no se consulta por el solo hecho de haberla descubierto.",
-            "Que un dominio salga de un directorio no retira sus casos ni autoriza a redistribuirlos."
+            "Que un dominio salga de un directorio no retira sus casos ni autoriza a redistribuirlos.",
+            "Antes de importar, verificar la ficha pública del origen conocido, el origen exacto de directory_url y que el publisher del directorio coincida con el de esa ficha. Un alias DNS, un subdominio, otro puerto o un nombre parecido no identifican por sí solos la misma plataforma. El origen de cada observación se conserva de forma separada.",
+            "Al consultar fichas y directorios, validar TLS y volver a comprobar el destino en cada resolución y redirección permitida. No conectar a direcciones no públicas, incluidas loopback, privadas, link-local y sus representaciones IPv6 o IPv4 mapeadas; verificar también la dirección efectiva de la conexión para evitar cambios de DNS entre resolución y uso. No enviar Authorization, cookies, claves ni credenciales ambientales. No seguir enlaces de base_url, keys_url, terms_url u otros campos como parte de la importación automática.",
+            "Aceptar solo una respuesta JSON completa en UTF-8 de la representación esperada (application/json), con nombres de miembros únicos y formato conocido. Aplicar límites locales a tiempo, tamaño del cuerpo ya descomprimido, cantidad de entradas, concurrencia y número de reintentos; no importar un prefijo parcial ni seguir referencias recursivas. Los campos desconocidos no conceden permisos ni cambian la identidad.",
+            "La lista se sustituye como una instantánea del directorio solo cuando su respuesta completa es válida y verificada. Una lista válida vacía significa que ese directorio no lista plataformas; un fallo DNS/TLS, error HTTP, formato no soportado, respuesta incompleta o límite excedido no significa una lista vacía ni una baja explícita. Retirar una entrada de esa fuente no borra observaciones independientes ni modifica autorizaciones.",
+            "Si se usa caché HTTP, respetar Cache-Control y Vary; vincular los validadores a la URL y representación verificadas. Un 304 solo confirma una representación previamente validada de esa misma consulta; sin ella no hay lista nueva. Conservar por separado la última observación correcta y su vigencia, y marcar como no comprobada una ficha vencida o cuya actualización falla. updated_at no sustituye la fecha de comprobación ni la política de caché.",
+            "Reintentar las lecturas públicas solo con un presupuesto acotado; ante 429 o 503 con Retry-After válido, respetar la espera indicada o posponer la consulta si supera ese presupuesto. Evitar ráfagas mediante espera progresiva y variación aleatoria. Un fallo de verificación no autoriza contacto ni intercambio, y no debe presentarse como autorización revocada.",
+            "Comprobar por separado las versiones declaradas del protocolo y del modelo de datos de la ficha remota verificada, sin inferir compatibilidad por prefijos, número mayor, disponibilidad del directorio o capacidades opcionales. Ofrecer la solicitud de acceso como un paso explícito; la autorización se establece con la plataforma final en cada sentido y para los destinos aprobados. Las claves de otra plataforma nunca se reenvían a un origen nuevo o redirigido."
         ]
     },
     "endpoints": [
@@ -1008,7 +1015,8 @@
                 },
                 "directory_url": {
                     "type": "string",
-                    "format": "uri"
+                    "format": "uri",
+                    "pattern": "^[hH][tT][tT][pP][sS]://"
                 }
             }
         },
@@ -1100,7 +1108,9 @@
                 },
                 "publisher": {
                     "type": "string",
-                    "format": "hostname"
+                    "format": "hostname",
+                    "maxLength": 253,
+                    "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?![0-9]+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$(?![\\s\\S])"
                 },
                 "updated_at": {
                     "type": "string",
@@ -1111,7 +1121,9 @@
                     "uniqueItems": true,
                     "items": {
                         "type": "string",
-                        "format": "hostname"
+                        "format": "hostname",
+                        "maxLength": 253,
+                        "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?![0-9]+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$(?![\\s\\S])"
                     }
                 }
             }
@@ -2279,7 +2291,7 @@
         {
             "version": "0.4.0",
             "date": "2026-12-20",
-            "text": "Directorio de plataformas (opcional): /.well-known/meidam-directory.json y directory_url en el descubrimiento."
+            "text": "Directorio de plataformas (opcional): /.well-known/meidam-directory.json y directory_url en el descubrimiento. Reglas de validación de identidad y origen, consumo acotado, actualización y caché del directorio, sin ampliar el intercambio de casos."
         },
         {
             "version": "0.3.0",
